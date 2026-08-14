@@ -481,22 +481,28 @@ export default function CreateShortWizard() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto py-8">
+    <div className="max-w-4xl mx-auto py-8 relative">
+      {/* Glow Effects */}
+      <div className="absolute top-10 left-0 w-64 h-64 bg-violet-600/10 rounded-full blur-[80px] pointer-events-none -z-10" />
+      <div className="absolute bottom-10 right-0 w-64 h-64 bg-fuchsia-600/10 rounded-full blur-[80px] pointer-events-none -z-10" />
+
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-center justify-between mb-10">
         <div>
-          <h1 className="text-2xl font-bold text-zinc-100">Create Short</h1>
-          <p className="text-zinc-400 text-sm">Follow the steps to generate your AI video.</p>
+          <h1 className="text-3xl font-extrabold text-white tracking-tight drop-shadow-sm mb-1">Create Short</h1>
+          <p className="text-violet-300/80 text-sm font-medium">Follow the steps to generate your AI video.</p>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => router.push("/dashboard")}>
+        <Button variant="ghost" size="sm" onClick={() => router.push("/dashboard")} className="text-zinc-400 hover:text-white hover:bg-white/10 rounded-xl px-4">
           Cancel
         </Button>
       </div>
 
       {/* Stepper */}
-      <div className="mb-10 relative">
-        <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-zinc-800 -z-10 -translate-y-1/2 hidden md:block" />
-        <div className="flex justify-between items-center gap-2 overflow-x-auto pb-4 scrollbar-none md:pb-0">
+      <div className="mb-12 relative">
+        <div className="absolute top-1/2 left-0 right-0 h-[2px] bg-zinc-800/80 -z-10 -translate-y-1/2 hidden md:block">
+          <div className="h-full bg-gradient-to-r from-violet-600 to-fuchsia-600 transition-all duration-500 ease-in-out shadow-[0_0_10px_rgba(139,92,246,0.5)]" style={{ width: `${(currentStep / (STEPS.length - 1)) * 100}%` }} />
+        </div>
+        <div className="flex justify-between items-center gap-2 overflow-x-auto pb-4 scrollbar-none md:pb-0 px-2 md:px-0">
           {STEPS.map((step, index) => {
             const isActive = index === currentStep;
             const isCompleted = index < currentStep;
@@ -505,16 +511,16 @@ export default function CreateShortWizard() {
             return (
               <div 
                 key={step.id} 
-                className={`flex flex-col items-center min-w-[80px] gap-2 ${isActive ? 'text-violet-400' : isCompleted ? 'text-zinc-300' : 'text-zinc-600'}`}
+                className={`flex flex-col items-center min-w-[80px] gap-3 transition-all duration-300 ${isActive ? 'text-white scale-110' : isCompleted ? 'text-violet-300' : 'text-zinc-500'}`}
               >
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors shadow-sm ${
-                  isActive ? 'bg-violet-600 text-white ring-4 ring-violet-500/20' : 
-                  isCompleted ? 'bg-zinc-800 text-zinc-300' : 
-                  'bg-zinc-900 border border-zinc-800 text-zinc-600'
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-500 shadow-lg ${
+                  isActive ? 'bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white ring-4 ring-violet-500/30 shadow-[0_0_20px_rgba(139,92,246,0.4)]' : 
+                  isCompleted ? 'bg-zinc-800 text-violet-400 border border-violet-500/30' : 
+                  'bg-zinc-900/80 border border-zinc-800/80 text-zinc-600'
                 }`}>
-                  {isCompleted ? <CheckCircle2 className="w-5 h-5" /> : <Icon className="w-5 h-5" />}
+                  {isCompleted ? <CheckCircle2 className="w-6 h-6" /> : <Icon className="w-5 h-5" />}
                 </div>
-                <span className="text-xs font-medium">{step.title}</span>
+                <span className={`text-xs font-bold tracking-wide ${isActive ? 'drop-shadow-md' : ''}`}>{step.title}</span>
               </div>
             );
           })}
@@ -522,51 +528,54 @@ export default function CreateShortWizard() {
       </div>
 
       {/* Content Area */}
-      <Card className="bg-[#121215] border-zinc-800 shadow-xl overflow-hidden min-h-[400px] flex flex-col">
-        <CardContent className="p-6 md:p-10 flex-1 relative flex flex-col">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={currentStep}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.2 }}
-              className="flex-1"
-            >
-              {renderStepContent()}
-            </motion.div>
-          </AnimatePresence>
-        </CardContent>
-        
-        {/* Navigation Footer */}
-        {currentStep < STEPS.length - 1 && (
-          <div className="p-4 md:p-6 bg-zinc-900/50 border-t border-zinc-800/50 flex justify-between items-center">
-            <Button 
-              variant="ghost" 
-              onClick={handleBack}
-              disabled={currentStep === 0 || isGeneratingScript}
-              className="text-zinc-400 hover:text-zinc-100"
-            >
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back
-            </Button>
-            
-            <Button 
-              onClick={handleNext}
-              disabled={
-                (currentStep === 0 && !selectedTemplate) ||
-                (currentStep === 1 && (!input || !script || isGeneratingScript)) ||
-                (currentStep === 3 && (!voiceUrl || isGeneratingVoice)) ||
-                (isGeneratingScript || isGeneratingVoice || isGeneratingVideo)
-              }
-              className="bg-zinc-100 text-zinc-900 hover:bg-white"
-            >
-              Next Step
-              <ArrowRight className="w-4 h-4 ml-2" />
-            </Button>
-          </div>
-        )}
-      </Card>
+      <div className="relative group">
+        <div className="absolute -inset-[1px] bg-gradient-to-b from-violet-500/30 to-transparent rounded-3xl blur-sm opacity-50 pointer-events-none" />
+        <Card className="bg-zinc-950/80 backdrop-blur-xl border-zinc-800/80 shadow-[0_0_40px_-15px_rgba(139,92,246,0.2)] rounded-3xl overflow-hidden min-h-[400px] flex flex-col relative z-10">
+          <CardContent className="p-8 md:p-12 flex-1 relative flex flex-col">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentStep}
+                initial={{ opacity: 0, x: 20, scale: 0.98 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: -20, scale: 0.98 }}
+                transition={{ duration: 0.3, ease: "easeOut" }}
+                className="flex-1"
+              >
+                {renderStepContent()}
+              </motion.div>
+            </AnimatePresence>
+          </CardContent>
+          
+          {/* Navigation Footer */}
+          {currentStep < STEPS.length - 1 && (
+            <div className="p-6 md:p-8 bg-zinc-900/60 backdrop-blur-md border-t border-zinc-800/80 flex justify-between items-center">
+              <Button 
+                variant="ghost" 
+                onClick={handleBack}
+                disabled={currentStep === 0 || isGeneratingScript}
+                className="text-zinc-400 hover:text-white hover:bg-white/10 rounded-xl px-6 py-6 font-medium transition-all"
+              >
+                <ArrowLeft className="w-5 h-5 mr-2" />
+                Back
+              </Button>
+              
+              <Button 
+                onClick={handleNext}
+                disabled={
+                  (currentStep === 0 && !selectedTemplate) ||
+                  (currentStep === 1 && (!input || !script || isGeneratingScript)) ||
+                  (currentStep === 3 && (!voiceUrl || isGeneratingVoice)) ||
+                  (isGeneratingScript || isGeneratingVoice || isGeneratingVideo)
+                }
+                className="bg-white text-black hover:bg-zinc-200 shadow-[0_0_20px_rgba(255,255,255,0.2)] rounded-xl px-8 py-6 font-bold text-base transition-all hover:scale-105 disabled:opacity-50 disabled:hover:scale-100"
+              >
+                Next Step
+                <ArrowRight className="w-5 h-5 ml-2" />
+              </Button>
+            </div>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
