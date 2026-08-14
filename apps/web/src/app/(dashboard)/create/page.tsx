@@ -41,8 +41,6 @@ const STEPS = [
   { id: "content", title: "Content", icon: Wand2 },
   { id: "media", title: "Media", icon: ImageIcon },
   { id: "voice", title: "Voice", icon: Mic },
-  { id: "subtitles", title: "Subtitles", icon: Type },
-  { id: "preview", title: "Preview", icon: Play },
   { id: "render", title: "Generate", icon: Video },
 ];
 
@@ -396,32 +394,7 @@ export default function CreateShortWizard() {
           </div>
         );
 
-      case 4: // Subtitles
-        return (
-          <div className="space-y-6 text-center py-8">
-            <Type className="w-16 h-16 text-violet-500 mx-auto mb-4" />
-            <h3 className="text-xl font-medium text-zinc-200">Dynamic AI Subtitles</h3>
-            <p className="text-zinc-400 max-w-md mx-auto">
-              We'll automatically generate high-retention captions with highlighting, emojis, and pop-in animations based on your template.
-            </p>
-            <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-6 mx-auto max-w-sm">
-              <span className="text-2xl font-black italic uppercase text-yellow-400 drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">
-                Did you <span className="text-white">KNOW?</span> 🤯
-              </span>
-            </div>
-          </div>
-        );
-
-      case 5: // Preview
-        return (
-          <div className="flex flex-col items-center w-full h-[500px]">
-            <EditorProvider projectId="preview-temp">
-              <VideoPreview />
-            </EditorProvider>
-          </div>
-        );
-
-      case 6: // Generate
+      case 4: // Generate
         if (videoUrl) {
           return (
             <div className="text-center py-8 space-y-6">
@@ -459,42 +432,46 @@ export default function CreateShortWizard() {
         }
 
         return (
-          <div className="text-center py-12 space-y-8 max-w-md mx-auto">
-            <div className="w-20 h-20 bg-violet-500/20 rounded-full flex items-center justify-center mx-auto mb-2 relative">
-              {isGeneratingVideo && (
-                <div className="absolute inset-0 border-4 border-violet-500 border-t-transparent rounded-full animate-spin" />
-              )}
-              <Video className={`w-8 h-8 ${isGeneratingVideo ? 'text-violet-400' : 'text-violet-500'}`} />
-            </div>
-            
-            <div>
-              <h2 className="text-2xl font-bold text-zinc-100 mb-2">
-                {isGeneratingVideo ? "Generating Video..." : "Ready to Render"}
-              </h2>
-              <p className="text-zinc-400 text-sm">
-                {isGeneratingVideo 
-                  ? "Our worker nodes are compiling your media, voiceover, and subtitles..." 
-                  : "Double check everything. Rendering will consume 1 AI Credit."}
-              </p>
+          <div className="flex flex-col items-center w-full">
+            <div className="w-full max-w-[280px] mx-auto mb-8 border border-zinc-800 rounded-xl overflow-hidden shadow-2xl bg-zinc-950/50 flex flex-col">
+              <div className="text-xs text-center text-zinc-500 py-2 border-b border-zinc-800 bg-zinc-900/50 font-medium shrink-0">Timeline Preview</div>
+              <div className="h-[380px] w-full flex-1">
+                <EditorProvider projectId="preview-temp">
+                  <VideoPreview />
+                </EditorProvider>
+              </div>
             </div>
 
-            {isGeneratingVideo ? (
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs text-zinc-400 font-mono">
-                  <span>Rendering</span>
-                  <span>{renderProgress}%</span>
-                </div>
-                <Progress value={renderProgress} className="h-2" />
+            <div className="text-center space-y-6 w-full max-w-sm mx-auto">
+              <div>
+                <h2 className="text-xl font-bold text-zinc-100 mb-2">
+                  {isGeneratingVideo ? "Generating Video..." : "Ready to Render"}
+                </h2>
+                <p className="text-zinc-400 text-sm">
+                  {isGeneratingVideo 
+                    ? "Our worker nodes are compiling your media, voiceover, and subtitles..." 
+                    : "Double check your preview. Rendering will consume 1 AI Credit."}
+                </p>
               </div>
-            ) : (
-              <Button 
-                onClick={generateVideo}
-                className="w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-lg py-6 text-lg"
-              >
-                <Wand2 className="w-5 h-5 mr-2" />
-                Generate YouTube Short
-              </Button>
-            )}
+
+              {isGeneratingVideo ? (
+                <div className="space-y-2">
+                  <div className="flex justify-between text-xs text-zinc-400 font-mono">
+                    <span>Rendering</span>
+                    <span>{renderProgress}%</span>
+                  </div>
+                  <Progress value={renderProgress} className="h-2" />
+                </div>
+              ) : (
+                <Button 
+                  onClick={generateVideo}
+                  className="w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-lg py-6 text-lg"
+                >
+                  <Wand2 className="w-5 h-5 mr-2" />
+                  Generate YouTube Short
+                </Button>
+              )}
+            </div>
           </div>
         );
 
