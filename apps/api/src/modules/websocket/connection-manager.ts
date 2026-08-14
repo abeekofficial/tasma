@@ -70,6 +70,22 @@ export class ConnectionManager {
         timestamp: new Date().toISOString()
       }));
 
+      ws.on('message', (message) => {
+        try {
+          const parsed = JSON.parse(message.toString());
+          if (parsed.type === 'SUBSCRIBE' && parsed.payload?.channel) {
+            import('./subscription-manager').then(({ subscriptionManager }) => {
+              subscriptionManager.subscribe(connectionId, parsed.payload.channel);
+              ws.send(JSON.stringify({ type: 'SUBSCRIBED', payload: { channel: parsed.payload.channel } }));
+            });
+          } else if (parsed.type === 'PING') {
+            ws.send(JSON.stringify({ type: 'PONG' }));
+          }
+        } catch (e) {
+          // ignore
+        }
+      });
+
     } catch (error) {
       ws.close(4001, 'Unauthorized');
       throw new AppError('Failed to handle WebSocket connection', 4001);

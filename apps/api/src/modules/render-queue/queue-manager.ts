@@ -132,6 +132,11 @@ export class QueueManager {
       return job;
     });
 
+    // Notify worker orchestrator of the new job
+    import('../worker-orchestrator/worker-manager').then(({ workerManager }) => {
+      workerManager.assignJob(renderJob.id, renderJob.type, renderJob.priority);
+    });
+
     return renderJob;
   }
 

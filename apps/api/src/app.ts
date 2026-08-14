@@ -24,6 +24,10 @@ app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.all('/api/auth/*', toExpressHandler(auth));
 
 import monitoringRouter from './modules/monitoring/monitoring.routes';
+import path from 'path';
+
+// Serve public directory for render outputs
+app.use(express.static(path.join(process.cwd(), 'public')));
 
 // Mount API routes
 app.use('/api/v1', apiRouter);

@@ -192,12 +192,62 @@ export default function CreateShortWizard() {
       }
       setRenderProgress(70);
 
-      // 4. Since worker orchestration and FFmpeg core are handled via queue, 
-      // we'll mock the wait for completion here for the frontend experience.
-      await new Promise(resolve => setTimeout(resolve, 3000));
-      
+      const jobId = renderRes.data.data.id;
+
+      // 4. Connect to WS to get real progress
+      await new Promise<void>((resolve, reject) => {
+        const wsUrl = process.env.NEXT_PUBLIC_API_URL?.replace('http', 'ws') || 'ws://localhost:3000';
+        const ws = new WebSocket(wsUrl);
+
+        ws.onopen = () => {
+          // Wait for AUTHENTICATED? The backend sends AUTHENTICATED immediately, we can subscribe immediately too.
+          ws.send(JSON.stringify({
+            type: 'SUBSCRIBE',
+            payload: { channel: `job:${jobId}` }
+          }));
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type === 'WORKER_EVENT') {
+              const payload = data.payload;
+              if (payload.type === 'JOB_PROGRESS') {
+                const progress = payload.data?.progress || 0;
+                // scale 0-100 to 70-99 for UI visual
+                setRenderProgress(Math.floor(70 + (progress * 0.29)));
+              } else if (payload.type === 'JOB_COMPLETED') {
+                const url = payload.data?.url || "https://example.com/rendered-video.mp4";
+                const finalUrl = url.startsWith('http') ? url : `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}${url}`;
+                setVideoUrl(finalUrl);
+                ws.close();
+                resolve();
+              } else if (payload.type === 'WORKER_FAILED' || payload.type === 'JOB_FAILED') {
+                ws.close();
+                reject(new Error(payload.data?.reason || payload.data?.errorMessage || "Render failed during execution"));
+              }
+            }
+          } catch (e) {
+            console.error('WS parsing error', e);
+          }
+        };
+
+        ws.onerror = (err) => {
+          console.error("WS error:", err);
+          // Don't reject immediately on WS error, let it timeout or fail gracefully?
+          // For MVP, we will reject.
+          ws.close();
+          reject(new Error("WebSocket connection error."));
+        };
+        
+        // Safety timeout
+        setTimeout(() => {
+          if (ws.readyState === WebSocket.OPEN) ws.close();
+          reject(new Error("Render job timed out."));
+        }, 120000);
+      });
+
       setRenderProgress(100);
-      setVideoUrl("https://example.com/rendered-video.mp4");
       toast.success("Video queued and generated successfully!");
     } catch (err: any) {
       toast.error(err.message || "Render failed");

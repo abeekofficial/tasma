@@ -25,6 +25,11 @@ async function startServer() {
     // Start Monitoring Subsystems
     monitoringManager.startAll();
 
+    // Start render execution worker
+    import('./modules/render-queue/render-execution.service').then(({ renderExecutionService }) => {
+      renderExecutionService.initialize();
+    });
+
     // Graceful shutdown handler
     const gracefulShutdown = async (signal: string) => {
       console.log(`${signal} received, shutting down gracefully...`);
