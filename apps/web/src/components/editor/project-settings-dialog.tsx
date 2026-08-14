@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Dialog } from '@/components/ui/dialog';
+import { Dialog, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -13,48 +13,58 @@ interface ProjectSettingsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+const RESOLUTION_PRESETS: Record<string, { width: number; height: number }> = {
+  '720p': { width: 1280, height: 720 },
+  '1080p': { width: 1920, height: 1080 },
+  '1440p': { width: 2560, height: 1440 },
+  '4K': { width: 3840, height: 2160 },
+};
+
 export function ProjectSettingsDialog({ open, onOpenChange }: ProjectSettingsDialogProps) {
-  const { state, dispatch } = useEditor();
-  
+  const { fps: storeFps, aspectRatio: storeAspectRatio, duration: storeDuration, autoSaveEnabled, autoSaveInterval, setProjectMeta, setAutoSave } = useEditor();
+
   // Local state for settings form
-  const [resolution, setResolution] = useState(state?.project?.settings?.resolution || '1080p');
-  const [fps, setFps] = useState(state?.project?.settings?.fps?.toString() || '30');
-  const [aspectRatio, setAspectRatio] = useState(state?.project?.settings?.aspectRatio || '9:16');
-  const [duration, setDuration] = useState(state?.project?.duration?.toString() || '60');
-  const [bgColor, setBgColor] = useState(state?.project?.settings?.backgroundColor || '#000000');
-  const [autosave, setAutosave] = useState(true);
-  const [autosaveInterval, setAutosaveInterval] = useState('60');
+  const [resolution, setResolution] = useState('1080p');
+  const [fps, setFps] = useState(storeFps?.toString() || '30');
+  const [aspectRatio, setAspectRatio] = useState(storeAspectRatio || '9:16');
+  const [duration, setDuration] = useState(storeDuration?.toString() || '60');
+  const [bgColor, setBgColor] = useState('#000000');
+  const [autosave, setAutosave] = useState(autoSaveEnabled ?? true);
+  const [autosaveInterval, setAutosaveInterval] = useState(
+    autoSaveInterval ? Math.round(autoSaveInterval / 1000).toString() : '60'
+  );
 
   const handleSave = () => {
-    dispatch({
-      type: 'UPDATE_PROJECT_SETTINGS',
-      payload: {
-        resolution,
-        fps: parseInt(fps, 10),
-        aspectRatio,
-        duration: parseInt(duration, 10),
-        backgroundColor: bgColor,
-        autosave,
-        autosaveInterval: parseInt(autosaveInterval, 10)
-      }
+    const preset = RESOLUTION_PRESETS[resolution] || RESOLUTION_PRESETS['1080p'];
+    const isPortrait = aspectRatio === '9:16';
+    const width = isPortrait ? Math.min(preset.width, preset.height) : Math.max(preset.width, preset.height);
+    const height = isPortrait ? Math.max(preset.width, preset.height) : Math.min(preset.width, preset.height);
+
+    setProjectMeta({
+      projectId: '',
+      projectName: '',
+      resolution: { width, height },
+      fps: parseInt(fps, 10),
+      duration: parseInt(duration, 10),
+      aspectRatio,
     });
+    setAutoSave(autosave, parseInt(autosaveInterval, 10) * 1000);
     onOpenChange(false);
   };
 
   return (
-    <Dialog 
-      open={open} 
-      onOpenChange={onOpenChange}
-      title="Project Settings"
-      description="Configure your video project's fundamental properties."
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogHeader>
+        <DialogTitle>Project Settings</DialogTitle>
+        <DialogDescription>Configure your video project's fundamental properties.</DialogDescription>
+      </DialogHeader>
       <div className="space-y-5 py-2 text-zinc-100">
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-400">Resolution</label>
             <Select 
               value={resolution} 
-              onChange={setResolution}
+              onChange={(e) => setResolution(e.target.value)}
               options={[
                 { value: '720p', label: '720p (HD)' },
                 { value: '1080p', label: '1080p (FHD)' },
@@ -67,7 +77,7 @@ export function ProjectSettingsDialog({ open, onOpenChange }: ProjectSettingsDia
             <label className="text-xs font-medium text-zinc-400">Frame Rate</label>
             <Select 
               value={fps} 
-              onChange={setFps}
+              onChange={(e) => setFps(e.target.value)}
               options={[
                 { value: '24', label: '24 fps (Cinematic)' },
                 { value: '30', label: '30 fps (Standard)' },
@@ -153,7 +163,7 @@ export function ProjectSettingsDialog({ open, onOpenChange }: ProjectSettingsDia
               <span className="text-xs text-zinc-500">Interval</span>
               <Select 
                 value={autosaveInterval} 
-                onChange={setAutosaveInterval}
+                onChange={(e) => setAutosaveInterval(e.target.value)}
                 options={[
                   { value: '15', label: '15s' },
                   { value: '30', label: '30s' },

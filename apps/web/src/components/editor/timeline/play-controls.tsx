@@ -2,7 +2,7 @@
 
 import React from "react";
 import { SkipBack, StepBack, Play, Pause, Square, StepForward, SkipForward, Repeat, Volume2, VolumeX, Gauge } from "lucide-react";
-import { usePlayback, useEditor } from "@/hooks/use-editor-state";
+import { usePlayback } from "@/hooks/use-editor-state";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 
@@ -20,7 +20,6 @@ export const PlayControls = () => {
     toggleMute
   } = usePlayback();
   
-  const { state } = useEditor();
   const [isLooping, setIsLooping] = React.useState(false);
 
   return (

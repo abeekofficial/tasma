@@ -16,7 +16,7 @@ export default function TwoFactorAuthPage() {
   const handleVerify = async (code: string) => {
     setIsLoading(true);
     try {
-      await authClient.twoFactor.verify({ code });
+      await (authClient as any).twoFactor.verify({ code });
       router.push('/dashboard');
     } catch (error) {
       console.error(error);

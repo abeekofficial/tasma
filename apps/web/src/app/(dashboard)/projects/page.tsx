@@ -8,28 +8,17 @@ import { ProjectListItem } from '@/components/workspace/project-list-item';
 import { CreateProjectDialog } from '@/components/workspace/create-project-dialog';
 import { ContextMenu } from '@/components/workspace/context-menu';
 
-// Mock data
-export type Project = {
-  id: string;
-  title: string;
-  duration: string;
-  fps: number;
-  resolution: string;
-  isAi: boolean;
-  isPinned: boolean;
-  teamAvatars: string[];
-  updatedAt: string;
-};
+import { Project } from '@/components/workspace/project-card';
 
 const mockProjects: Project[] = [
-  { id: '1', title: 'Neon Cyberpunk Ad', duration: '00:15:30', fps: 60, resolution: '4K', isAi: true, isPinned: true, teamAvatars: ['/avatars/1.png', '/avatars/2.png'], updatedAt: '2 hours ago' },
-  { id: '2', title: 'Product Launch Teaser', duration: '00:01:45', fps: 30, resolution: '1080p', isAi: false, isPinned: true, teamAvatars: ['/avatars/3.png'], updatedAt: '5 hours ago' },
-  { id: '3', title: 'Docuseries Episode 4', duration: '00:45:00', fps: 24, resolution: '4K', isAi: true, isPinned: false, teamAvatars: ['/avatars/1.png', '/avatars/4.png', '/avatars/5.png'], updatedAt: '1 day ago' },
-  { id: '4', title: 'Social Media Shorts', duration: '00:00:15', fps: 60, resolution: '1080p Vertical', isAi: true, isPinned: false, teamAvatars: ['/avatars/2.png'], updatedAt: '2 days ago' },
-  { id: '5', title: 'Corporate Training Q3', duration: '01:20:00', fps: 30, resolution: '1080p', isAi: false, isPinned: false, teamAvatars: ['/avatars/6.png'], updatedAt: '3 days ago' },
-  { id: '6', title: 'Music Video - Starlight', duration: '00:03:45', fps: 24, resolution: '8K', isAi: true, isPinned: false, teamAvatars: ['/avatars/3.png', '/avatars/7.png'], updatedAt: '4 days ago' },
-  { id: '7', title: 'Indie Game Trailer', duration: '00:02:10', fps: 60, resolution: '4K', isAi: false, isPinned: false, teamAvatars: ['/avatars/1.png', '/avatars/8.png'], updatedAt: '1 week ago' },
-  { id: '8', title: 'Wedding Highlight Reel', duration: '00:05:30', fps: 24, resolution: '4K', isAi: true, isPinned: false, teamAvatars: ['/avatars/4.png', '/avatars/5.png'], updatedAt: '2 weeks ago' },
+  { id: '1', name: 'Neon Cyberpunk Ad', thumbnail: 'https://images.unsplash.com/photo-1621619856624-42fd193a0661', duration: '00:15:30', fps: 60, resolution: '4K', aiEnhanced: true, pinned: true, teamAvatars: ['/avatars/1.png', '/avatars/2.png'], lastEdited: '2 hours ago' },
+  { id: '2', name: 'Product Launch Teaser', thumbnail: 'https://images.unsplash.com/photo-1621619856624-42fd193a0661', duration: '00:01:45', fps: 30, resolution: '1080p', aiEnhanced: false, pinned: true, teamAvatars: ['/avatars/3.png'], lastEdited: '5 hours ago' },
+  { id: '3', name: 'Docuseries Episode 4', thumbnail: 'https://images.unsplash.com/photo-1621619856624-42fd193a0661', duration: '00:45:00', fps: 24, resolution: '4K', aiEnhanced: true, pinned: false, teamAvatars: ['/avatars/1.png', '/avatars/4.png', '/avatars/5.png'], lastEdited: '1 day ago' },
+  { id: '4', name: 'Social Media Shorts', thumbnail: 'https://images.unsplash.com/photo-1621619856624-42fd193a0661', duration: '00:00:15', fps: 60, resolution: '1080p Vertical', aiEnhanced: true, pinned: false, teamAvatars: ['/avatars/2.png'], lastEdited: '2 days ago' },
+  { id: '5', name: 'Corporate Training Q3', thumbnail: 'https://images.unsplash.com/photo-1621619856624-42fd193a0661', duration: '01:20:00', fps: 30, resolution: '1080p', aiEnhanced: false, pinned: false, teamAvatars: ['/avatars/6.png'], lastEdited: '3 days ago' },
+  { id: '6', name: 'Music Video - Starlight', thumbnail: 'https://images.unsplash.com/photo-1621619856624-42fd193a0661', duration: '00:03:45', fps: 24, resolution: '8K', aiEnhanced: true, pinned: false, teamAvatars: ['/avatars/3.png', '/avatars/7.png'], lastEdited: '4 days ago' },
+  { id: '7', name: 'Indie Game Trailer', thumbnail: 'https://images.unsplash.com/photo-1621619856624-42fd193a0661', duration: '00:02:10', fps: 60, resolution: '4K', aiEnhanced: false, pinned: false, teamAvatars: ['/avatars/1.png', '/avatars/8.png'], lastEdited: '1 week ago' },
+  { id: '8', name: 'Wedding Highlight Reel', thumbnail: 'https://images.unsplash.com/photo-1621619856624-42fd193a0661', duration: '00:05:30', fps: 24, resolution: '4K', aiEnhanced: true, pinned: false, teamAvatars: ['/avatars/4.png', '/avatars/5.png'], lastEdited: '2 weeks ago' },
 ];
 
 export default function ProjectsPage() {
@@ -86,7 +75,7 @@ export default function ProjectsPage() {
         </div>
       </div>
       
-      <CreateProjectDialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen} />
+      <CreateProjectDialog isOpen={isCreateDialogOpen} onClose={() => setIsCreateDialogOpen(false)} />
     </div>
   );
 }

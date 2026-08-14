@@ -3,7 +3,7 @@ import { Play } from "lucide-react";
 
 export function VideoShowcase() {
   return (
-    <section className="py-24 relative">
+    <section id="showcase" className="py-24 relative">
       <div className="container mx-auto px-4 md:px-6 max-w-6xl">
         <div className="text-center mb-12">
           <h2 className="text-3xl md:text-5xl font-bold tracking-tight mb-4">

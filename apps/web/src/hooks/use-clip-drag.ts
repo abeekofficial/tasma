@@ -34,7 +34,7 @@ export function useClipDrag(options: UseClipDragOptions): UseClipDragReturn {
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     const track = store.tracks.find(t => t.id === trackId);
-    if (track?.locked) return;
+    if (track?.isLocked) return;
     
     const clip = track?.clips.find(c => c.id === clipId);
     if (!clip) return;
@@ -71,7 +71,7 @@ export function useClipDrag(options: UseClipDragOptions): UseClipDragReturn {
       const deltaY = moveEvent.clientY - dragState.current.startY;
       setDragOffset({ x: deltaX, y: deltaY });
 
-      const deltaTime = pixelsToTime(deltaX, store.pixelsPerSecond, store.zoom);
+      const deltaTime = pixelsToTime(deltaX, store.pixelsPerSecond);
       
       const trackHeight = 80; // Estimated height for drop targets
       const trackIndexDelta = Math.round(deltaY / trackHeight);
@@ -80,10 +80,16 @@ export function useClipDrag(options: UseClipDragOptions): UseClipDragReturn {
         let newStartTime = initialPos.startTime + deltaTime;
         
         if (store.snapEnabled) {
-           newStartTime = snapTime(newStartTime, store.tracks, store.markers, store.snapThreshold);
+           newStartTime = snapTime(newStartTime, store.tracks, store.markers, store.currentTime, {
+             enabled: true,
+             threshold: store.snapThreshold,
+             pixelsPerSecond: store.pixelsPerSecond,
+             magneticTimeline: store.magneticTimeline,
+             excludeClipIds: [id],
+           }).time;
         }
         
-        newStartTime = clampTime(newStartTime, 0, store.duration);
+        newStartTime = clampTime(newStartTime, store.duration);
         
         let newTrackId = initialPos.trackId;
         const currentTrackIndex = store.tracks.findIndex(t => t.id === initialPos.trackId);
@@ -91,7 +97,7 @@ export function useClipDrag(options: UseClipDragOptions): UseClipDragReturn {
           let newTrackIndex = currentTrackIndex + trackIndexDelta;
           newTrackIndex = Math.max(0, Math.min(store.tracks.length - 1, newTrackIndex));
           const targetTrack = store.tracks[newTrackIndex];
-          if (targetTrack && !targetTrack.locked) {
+          if (targetTrack && !targetTrack.isLocked) {
             newTrackId = targetTrack.id;
           }
         }

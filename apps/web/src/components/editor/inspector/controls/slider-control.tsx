@@ -4,8 +4,9 @@ import React from 'react';
 import { NumberInput } from './number-input';
 
 interface SliderControlProps {
-  value: number;
-  onChange: (value: number) => void;
+  value?: number;
+  defaultValue?: number;
+  onChange?: (value: number) => void;
   min?: number;
   max?: number;
   step?: number;
@@ -13,16 +14,26 @@ interface SliderControlProps {
   className?: string;
 }
 
-export function SliderControl({ 
-  value, 
-  onChange, 
-  min = 0, 
-  max = 100, 
-  step = 1, 
-  unit, 
-  className = '' 
+export function SliderControl({
+  value,
+  defaultValue = 0,
+  onChange,
+  min = 0,
+  max = 100,
+  step = 1,
+  unit,
+  className = ''
 }: SliderControlProps) {
-  const percentage = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+  const isControlled = value !== undefined;
+  const [uncontrolledValue, setUncontrolledValue] = React.useState(defaultValue);
+  const currentValue = isControlled ? (value as number) : uncontrolledValue;
+
+  const commitValue = (next: number) => {
+    if (!isControlled) setUncontrolledValue(next);
+    onChange?.(next);
+  };
+
+  const percentage = Math.max(0, Math.min(100, ((currentValue - min) / (max - min)) * 100));
 
   return (
     <div className={`flex items-center gap-3 ${className}`}>
@@ -32,8 +43,8 @@ export function SliderControl({
           min={min}
           max={max}
           step={step}
-          value={value}
-          onChange={(e) => onChange(parseFloat(e.target.value))}
+          value={currentValue}
+          onChange={(e) => commitValue(parseFloat(e.target.value))}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
         />
         <div 
@@ -43,8 +54,8 @@ export function SliderControl({
       </div>
       <div className="w-[60px] shrink-0">
         <NumberInput 
-          value={value} 
-          onChange={onChange} 
+          value={currentValue} 
+          onChange={commitValue} 
           min={min} 
           max={max} 
           step={step} 

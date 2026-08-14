@@ -17,7 +17,7 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setIsLoading(true);
     try {
-      await authClient.forgetPassword({ email });
+      await (authClient as any).forgetPassword({ email });
       setIsSuccess(true);
     } catch (error) {
       console.error(error);

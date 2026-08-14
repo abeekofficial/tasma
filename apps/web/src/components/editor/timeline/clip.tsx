@@ -2,19 +2,7 @@
 
 import React from 'react';
 import { cn } from '@/components/ui/button';
-import { useEditor } from '@/hooks/use-editor-state';
-
-// Using local type
-interface ClipType {
-  id: string;
-  trackId: string;
-  type: 'video' | 'audio' | 'image' | 'text' | 'shape' | 'subtitle';
-  name: string;
-  startTime: number;
-  endTime: number;
-  duration: number;
-  locked: boolean;
-}
+import { useEditor, type Clip as ClipType } from '@/hooks/use-editor-state';
 
 interface ClipProps {
   clip: ClipType;
@@ -22,8 +10,8 @@ interface ClipProps {
 }
 
 export const Clip = React.memo(({ clip, pixelsPerSecond }: ClipProps) => {
-  const { state, dispatch } = useEditor();
-  const isSelected = state.selectedClipIds?.includes(clip.id);
+  const { selectedClipIds, selectClips } = useEditor();
+  const isSelected = selectedClipIds?.includes(clip.id);
 
   const left = clip.startTime * pixelsPerSecond;
   const width = clip.duration * pixelsPerSecond;
@@ -41,10 +29,10 @@ export const Clip = React.memo(({ clip, pixelsPerSecond }: ClipProps) => {
     e.stopPropagation();
     if (e.ctrlKey || e.metaKey) {
       // Add to selection
-      dispatch({ type: 'SELECT_CLIPS', payload: { clipIds: [...(state.selectedClipIds || []), clip.id] } });
+      selectClips([clip.id], true);
     } else {
       // Select only this
-      dispatch({ type: 'SELECT_CLIPS', payload: { clipIds: [clip.id] } });
+      selectClips([clip.id]);
     }
   };
 

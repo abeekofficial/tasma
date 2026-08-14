@@ -17,8 +17,8 @@ export function useTimelineScrub(): UseTimelineScrubReturn {
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left + store.scrollX;
-    let time = pixelsToTime(x, store.pixelsPerSecond, store.zoom);
-    time = clampTime(time, 0, store.duration);
+    let time = pixelsToTime(x, store.pixelsPerSecond);
+    time = clampTime(time, store.duration);
     time = snapToFrame(time, store.fps);
     
     const currentState = useEditorStore.getState();
@@ -41,8 +41,8 @@ export function useTimelineScrub(): UseTimelineScrubReturn {
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const state = useEditorStore.getState();
       const x = moveEvent.clientX - rect.left + state.scrollX;
-      let time = pixelsToTime(x, state.pixelsPerSecond, state.zoom);
-      time = clampTime(time, 0, state.duration);
+      let time = pixelsToTime(x, state.pixelsPerSecond);
+      time = clampTime(time, state.duration);
       time = snapToFrame(time, state.fps);
       state.seek(time);
     };

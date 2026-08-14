@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 
-export const MediaToolbar = () => {
+export const MediaToolbar = (props: any) => {
   return (
     <div className="sticky top-0 z-20 w-full bg-background/70 backdrop-blur-xl border-b border-border/40 px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-4">
       {/* Left side: Breadcrumbs */}

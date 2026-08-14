@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface InspectorAccordionProps {
+  id?: string;
   title: string;
   defaultOpen?: boolean;
   onReset?: () => void;
@@ -12,6 +13,7 @@ interface InspectorAccordionProps {
 }
 
 export function InspectorAccordion({
+  id,
   title,
   defaultOpen = false,
   onReset,

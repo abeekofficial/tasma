@@ -4,19 +4,7 @@ import React from 'react';
 import { Film, Music, Type, Image as ImageIcon, Sparkles, Captions, Lock, Unlock, Eye, EyeOff, Volume2, VolumeX, GripVertical } from 'lucide-react';
 import { cn } from '@/components/ui/button';
 import { Clip as ClipComponent } from './clip';
-import { useEditor } from '@/hooks/use-editor-state';
-
-// Using types locally since they aren't generated yet
-interface TrackType {
-  id: string;
-  type: 'video' | 'audio' | 'text' | 'image' | 'effect' | 'subtitle';
-  name: string;
-  isLocked: boolean;
-  isVisible: boolean;
-  isMuted: boolean;
-  volume: number;
-  clips: any[];
-}
+import { useEditor, type Track as TrackType } from '@/hooks/use-editor-state';
 
 interface TrackProps {
   track: TrackType;
@@ -25,8 +13,8 @@ interface TrackProps {
 }
 
 export const Track = React.memo(({ track, index, pixelsPerSecond }: TrackProps) => {
-  const { state, dispatch } = useEditor();
-  const isSelected = state.selectedTrackId === track.id;
+  const { selectedTrackId, selectTrack, clearSelection } = useEditor();
+  const isSelected = selectedTrackId === track.id;
 
   const TrackIcon = {
     video: Film,
@@ -38,12 +26,12 @@ export const Track = React.memo(({ track, index, pixelsPerSecond }: TrackProps) 
   }[track.type];
 
   const handleTrackClick = () => {
-    dispatch({ type: 'SELECT_TRACK', payload: { trackId: track.id } });
+    selectTrack(track.id);
   };
 
   const handleEmptyAreaClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
-      dispatch({ type: 'CLEAR_SELECTION' });
+      clearSelection();
     }
   };
 

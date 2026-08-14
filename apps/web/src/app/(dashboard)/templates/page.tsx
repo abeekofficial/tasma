@@ -92,7 +92,7 @@ export default function TemplatesPage() {
                 </div>
               </div>
               <div className="w-1/2 p-6 flex flex-col justify-center">
-                <Badge variant="secondary" className="w-fit mb-3 bg-violet-500/20 text-violet-300">New Trending</Badge>
+                <Badge variant="default" className="w-fit mb-3 bg-violet-500/20 text-violet-300">New Trending</Badge>
                 <h3 className="text-2xl font-bold text-zinc-100 mb-2">Dynamic Storyteller</h3>
                 <p className="text-zinc-400 text-sm mb-6 line-clamp-2">Perfect for Reddit stories with dynamic auto-captions and background gameplay.</p>
                 <Button className="w-full" onClick={() => router.push('/create?templateId=trending')}>Use Template</Button>

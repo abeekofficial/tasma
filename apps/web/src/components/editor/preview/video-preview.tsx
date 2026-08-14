@@ -7,15 +7,14 @@ import { Button } from '@/components/ui/button';
 import { useEditor } from '@/hooks/use-editor-state';
 
 export function VideoPreview() {
-  const { state, dispatch } = useEditor();
+  const { isPlaying, currentTime, duration, volume, showSafeArea, showGuides, previewScale, togglePlayPause, stop } = useEditor();
 
   const handlePlayPause = () => {
-    dispatch({ type: 'SET_PLAYING', payload: { isPlaying: !state.isPlaying } });
+    togglePlayPause();
   };
 
   const handleStop = () => {
-    dispatch({ type: 'SET_PLAYING', payload: { isPlaying: false } });
-    dispatch({ type: 'SET_CURRENT_TIME', payload: { currentTime: 0 } });
+    stop();
   };
 
   const formatTime = (time: number) => {
@@ -24,7 +23,7 @@ export function VideoPreview() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const progressPercent = state.duration > 0 ? (state.currentTime / state.duration) * 100 : 0;
+  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
     <div className="flex flex-col h-full bg-[#18181b] border-b border-zinc-800">
@@ -37,12 +36,12 @@ export function VideoPreview() {
           <span className="text-zinc-500 font-medium select-none z-10">Preview</span>
 
           {/* Safe Area Guide */}
-          {state.showSafeArea && (
+          {showSafeArea && (
             <div className="absolute inset-[10%] border-2 border-dashed border-yellow-500/50 pointer-events-none z-20" />
           )}
 
           {/* Center Guides */}
-          {state.showGuides && (
+          {showGuides && (
             <>
               <div className="absolute top-0 bottom-0 left-1/2 w-px bg-cyan-500/50 pointer-events-none z-20" />
               <div className="absolute left-0 right-0 top-1/2 h-px bg-cyan-500/50 pointer-events-none z-20" />
@@ -61,10 +60,10 @@ export function VideoPreview() {
           <Button 
             variant="ghost" 
             size="sm" 
-            className={cn("w-10 h-10 p-0 rounded-full", state.isPlaying && "bg-violet-600 hover:bg-violet-700 text-white")}
+            className={cn("w-10 h-10 p-0 rounded-full", isPlaying && "bg-violet-600 hover:bg-violet-700 text-white")}
             onClick={handlePlayPause}
           >
-            {state.isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-1" />}
+            {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-1" />}
           </Button>
           <Button variant="ghost" size="sm" className="w-8 h-8 p-0">
             <SkipForward className="w-4 h-4 text-zinc-400" />
@@ -74,9 +73,9 @@ export function VideoPreview() {
           </Button>
 
           <div className="text-xs font-mono text-zinc-400 ml-4 select-none">
-            <span className="text-zinc-200">{formatTime(state.currentTime)}</span>
+            <span className="text-zinc-200">{formatTime(currentTime)}</span>
             <span className="mx-1">/</span>
-            <span>{formatTime(state.duration)}</span>
+            <span>{formatTime(duration)}</span>
           </div>
         </div>
 
@@ -94,7 +93,7 @@ export function VideoPreview() {
         <div className="flex items-center space-x-3">
           <div className="flex items-center space-x-2">
             <Volume2 className="w-4 h-4 text-zinc-400" />
-            <input type="range" min="0" max="1" step="0.01" value={state.volume} readOnly className="w-16 h-1 accent-violet-500 bg-zinc-800 rounded-lg" />
+            <input type="range" min="0" max="1" step="0.01" value={volume} readOnly className="w-16 h-1 accent-violet-500 bg-zinc-800 rounded-lg" />
           </div>
           
           <div className="w-px h-4 bg-zinc-800" />
@@ -109,7 +108,7 @@ export function VideoPreview() {
             <Button variant="ghost" size="sm" className="w-7 h-7 p-0">
               <ZoomOut className="w-3.5 h-3.5 text-zinc-400" />
             </Button>
-            <span className="text-[10px] font-mono text-zinc-400 w-8 text-center">{Math.round((state.previewScale || 1) * 100)}%</span>
+            <span className="text-[10px] font-mono text-zinc-400 w-8 text-center">{Math.round((previewScale || 1) * 100)}%</span>
             <Button variant="ghost" size="sm" className="w-7 h-7 p-0">
               <ZoomIn className="w-3.5 h-3.5 text-zinc-400" />
             </Button>

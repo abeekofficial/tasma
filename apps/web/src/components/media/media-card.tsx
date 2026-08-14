@@ -10,47 +10,47 @@ import {
   Cloud,
   CloudUpload,
   CloudOff,
-  MoreHorizontal
+  MoreHorizontal,
+  FileText
 } from "lucide-react";
 
-export type MediaType = "video" | "image" | "audio";
+export type MediaType = "video" | "image" | "audio" | "document";
 export type SyncStatus = "synced" | "syncing" | "offline";
 
-export interface MediaCardProps {
+export interface MediaItem {
   id: string;
   name: string;
   type: MediaType;
-  size: string;
+  size: number | string;
   resolution?: string;
   fps?: string;
   codec?: string;
-  duration?: string;
-  syncStatus: SyncStatus;
+  duration?: number | string;
+  syncStatus?: SyncStatus;
   thumbnailUrl?: string;
-  selected?: boolean;
-  onSelect?: (id: string, selected: boolean) => void;
+}
+
+export interface MediaCardProps {
+  media: MediaItem;
+  isSelected?: boolean;
+  onSelect?: () => void;
+  onPreview?: () => void;
 }
 
 export const MediaCard = ({
-  id,
-  name,
-  type,
-  size,
-  resolution,
-  fps,
-  codec,
-  duration,
-  syncStatus,
-  thumbnailUrl,
-  selected = false,
-  onSelect
+  media,
+  isSelected = false,
+  onSelect,
+  onPreview
 }: MediaCardProps) => {
+  const { id, name, type, size, resolution, fps, codec, duration, syncStatus = "synced", thumbnailUrl } = media;
   const [isHovered, setIsHovered] = useState(false);
 
   const TypeIcon = {
     video: Video,
     image: ImageIcon,
-    audio: Music
+    audio: Music,
+    document: FileText
   }[type];
 
   const SyncIcon = {
@@ -67,7 +67,7 @@ export const MediaCard = ({
 
   const handleSelectToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
-    onSelect?.(id, !selected);
+    onSelect?.();
   };
 
   return (
@@ -78,7 +78,7 @@ export const MediaCard = ({
       exit={{ opacity: 0, scale: 0.9 }}
       whileHover={{ y: -2 }}
       className={`group relative flex flex-col rounded-xl border ${
-        selected ? "border-primary bg-primary/5" : "border-border/40 bg-card hover:border-border"
+        isSelected ? "border-primary bg-primary/5" : "border-border/40 bg-card hover:border-border"
       } overflow-hidden transition-colors duration-300 shadow-sm hover:shadow-md`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -87,13 +87,13 @@ export const MediaCard = ({
       <button
         onClick={handleSelectToggle}
         className={`absolute top-3 left-3 z-20 w-5 h-5 rounded-md border flex items-center justify-center transition-all duration-200 ${
-          selected 
+          isSelected 
             ? "bg-primary border-primary opacity-100 shadow-sm" 
             : "bg-black/20 border-white/40 opacity-0 group-hover:opacity-100 backdrop-blur-md"
         }`}
       >
         <AnimatePresence>
-          {selected && (
+          {isSelected && (
             <motion.div
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}

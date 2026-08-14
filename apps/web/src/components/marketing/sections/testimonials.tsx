@@ -53,7 +53,7 @@ export function Testimonials() {
   ];
 
   return (
-    <section className="py-24 bg-muted/20">
+    <section id="testimonials" className="py-24 bg-muted/20">
       <div className="container mx-auto px-4 md:px-6 max-w-7xl">
         <div className="text-center mb-16">
           <h2 className="text-3xl md:text-5xl font-bold tracking-tight mb-4">

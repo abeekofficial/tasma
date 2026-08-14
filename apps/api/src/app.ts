@@ -6,7 +6,7 @@ import { toExpressHandler, auth } from './lib/auth';
 import { globalErrorHandler, notFoundHandler } from './shared/middleware/error.middleware';
 import apiRouter from './routes';
 import { swaggerSpec } from './config/swagger';
-import env from './config/env';
+import { env } from './config/env';
 
 const app: Express = express();
 

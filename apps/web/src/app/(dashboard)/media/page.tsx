@@ -262,12 +262,9 @@ export default function MediaLibraryPage() {
             <SelectionToolbar 
               selectedCount={selectedMediaIds.length}
               onClear={clearSelection}
-              onDelete={() => {
-                // handle delete
+              onAction={(action) => {
+                console.log("Action:", action);
                 clearSelection();
-              }}
-              onMove={() => {
-                // handle move
               }}
             />
           )}

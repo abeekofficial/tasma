@@ -22,7 +22,7 @@ const steps = [
 
 export function Workflow() {
   return (
-    <section className="bg-background py-24 md:py-32">
+    <section id="workflow" className="scroll-mt-20 bg-background py-24 md:py-32">
       <div className="container mx-auto px-4 md:px-6">
         <div className="grid gap-12 lg:grid-cols-2 lg:gap-24 items-center">
           <div>

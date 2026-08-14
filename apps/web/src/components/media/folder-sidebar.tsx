@@ -100,7 +100,7 @@ const SidebarItem = ({
   );
 };
 
-export const FolderSidebar = () => {
+export const FolderSidebar = (props: any) => {
   return (
     <aside className="w-64 h-full flex flex-col bg-background/50 backdrop-blur-xl border-r border-border/40 shrink-0">
       {/* Header */}

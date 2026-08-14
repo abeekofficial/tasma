@@ -31,7 +31,7 @@ export function FAQ() {
   ];
 
   return (
-    <section className="py-24">
+    <section id="faq" className="py-24">
       <div className="container mx-auto px-4 md:px-6 max-w-3xl">
         <div className="text-center mb-16">
           <h2 className="text-3xl md:text-5xl font-bold tracking-tight mb-4">

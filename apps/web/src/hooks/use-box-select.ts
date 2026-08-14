@@ -54,8 +54,8 @@ export function useBoxSelect(): UseBoxSelectReturn {
          const rx = Math.min(upEvent.clientX, startPos.current.x) - rect.left + state.scrollX;
          const ry = Math.min(upEvent.clientY, startPos.current.y) - rect.top;
          
-         const startTime = pixelsToTime(rx, state.pixelsPerSecond, state.zoom);
-         const endTime = pixelsToTime(rx + width, state.pixelsPerSecond, state.zoom);
+         const startTime = pixelsToTime(rx, state.pixelsPerSecond);
+         const endTime = pixelsToTime(rx + width, state.pixelsPerSecond);
          
          const selectedClipIds: string[] = [];
          

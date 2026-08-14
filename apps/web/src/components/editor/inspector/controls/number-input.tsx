@@ -3,8 +3,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 
 interface NumberInputProps {
-  value: number;
-  onChange: (value: number) => void;
+  value?: number;
+  defaultValue?: number;
+  onChange?: (value: number) => void;
+  label?: string;
   unit?: string;
   min?: number;
   max?: number;
@@ -12,24 +14,35 @@ interface NumberInputProps {
   className?: string;
 }
 
-export function NumberInput({ 
-  value, 
-  onChange, 
-  unit, 
-  min = -Infinity, 
-  max = Infinity, 
-  step = 1, 
-  className = '' 
+export function NumberInput({
+  value,
+  defaultValue = 0,
+  onChange,
+  label,
+  unit,
+  min = -Infinity,
+  max = Infinity,
+  step = 1,
+  className = ''
 }: NumberInputProps) {
+  const isControlled = value !== undefined;
   const [isDragging, setIsDragging] = useState(false);
-  const [internalValue, setInternalValue] = useState(value);
+  const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
+  const currentValue = isControlled ? (value as number) : uncontrolledValue;
   const inputRef = useRef<HTMLInputElement>(null);
-  
+  const [internalValue, setInternalValue] = useState(currentValue);
+
+  const commitValue = (next: number) => {
+    if (!isControlled) setUncontrolledValue(next);
+    onChange?.(next);
+  };
+
   useEffect(() => {
     if (!isDragging) {
-      setInternalValue(value);
+      setInternalValue(currentValue);
     }
-  }, [value, isDragging]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentValue, isDragging]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return; // Only left click
@@ -51,7 +64,7 @@ export function NumberInput({
       newValue = Number(newValue.toFixed(precision));
       
       setInternalValue(newValue);
-      onChange(newValue);
+      commitValue(newValue);
     };
     
     const handlePointerUp = () => {
@@ -71,16 +84,19 @@ export function NumberInput({
       if (newValue < min) newValue = min;
       if (newValue > max) newValue = max;
       setInternalValue(newValue);
-      onChange(newValue);
+      commitValue(newValue);
     }
   };
 
   return (
     <div className={`relative flex items-center bg-zinc-900 hover:bg-zinc-800 rounded border border-zinc-700 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 overflow-hidden transition-all ${className}`}>
+      {label && (
+        <span className="text-xs text-zinc-500 pl-2 select-none font-mono shrink-0">{label}</span>
+      )}
       <input
         ref={inputRef}
         type="number"
-        value={isDragging ? internalValue : value}
+        value={isDragging ? internalValue : currentValue}
         onChange={handleInputChange}
         className="w-full bg-transparent text-xs text-zinc-200 outline-none px-2 py-1 placeholder:text-zinc-500 font-mono hide-spin-button"
         style={{ WebkitAppearance: 'none', MozAppearance: 'textfield' }}

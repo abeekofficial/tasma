@@ -82,7 +82,7 @@ export default function OnboardingPage() {
   return (
     <div className="bg-card/60 backdrop-blur-2xl border border-border/50 rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row min-h-[600px] w-full max-w-4xl mx-auto">
       {/* Sidebar Progress */}
-      <div className="bg-muted/30 p-8 md:p-10 border-b md:border-b-0 md:border-r border-border/50 md:w-72 flex-shrink-0">
+      <div className="bg-muted/30 p-8 md:p-10 border-b md:border-b-0 md:border-r border-border/50 md:w-72 shrink-0">
         <div className="mb-12 hidden md:block">
           <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
             <span className="text-primary-foreground font-bold text-2xl">T</span>
@@ -100,8 +100,8 @@ export default function OnboardingPage() {
                     <span className="flex h-9 items-center">
                       <span className={cn(
                         "relative z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 text-sm font-medium transition-all duration-300",
-                        isCompleted ? "border-primary bg-primary text-primary-foreground" : 
-                        isCurrent ? "border-primary bg-background text-primary scale-110 shadow-sm" : 
+                        isCompleted ? "border-primary bg-primary text-primary-foreground" :
+                        isCurrent ? "border-primary bg-background text-primary scale-110 shadow-sm" :
                         "border-muted bg-background text-muted-foreground"
                       )}>
                         {isCompleted ? <Check size={16} /> : <span>{index + 1}</span>}
@@ -203,8 +203,8 @@ export default function OnboardingPage() {
               {currentStep.id === "invite" && (
                 <div className="space-y-5 w-full max-w-xl">
                   {invites.map((invite, index) => (
-                    <motion.div 
-                      key={index} 
+                    <motion.div
+                      key={index}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       className="flex items-center gap-3"
@@ -261,8 +261,8 @@ export default function OnboardingPage() {
                           onClick={() => setTheme(id as any)}
                           className={cn(
                             "flex flex-col items-center justify-center gap-3 p-5 rounded-2xl border-2 transition-all duration-300",
-                            theme === id 
-                              ? "border-primary bg-primary/10 text-primary shadow-sm scale-[1.02]" 
+                            theme === id
+                              ? "border-primary bg-primary/10 text-primary shadow-sm scale-[1.02]"
                               : "border-border/50 bg-background/50 hover:border-border hover:bg-muted text-muted-foreground"
                           )}
                         >
@@ -291,7 +291,7 @@ export default function OnboardingPage() {
           >
             <ChevronLeft size={16} /> Back
           </button>
-          
+
           <button
             type="button"
             onClick={handleNext}

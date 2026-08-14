@@ -8,7 +8,7 @@ import {
   History, Trash2, Search
 } from 'lucide-react';
 import { useEditor } from '@/hooks/use-editor-state';
-import { Tooltip } from '@/components/ui/tooltip';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { MediaPanel } from '../panels/media-panel';
 import { Input } from '@/components/ui/input';
 
@@ -29,12 +29,12 @@ const BOTTOM_TABS = [
 ];
 
 export const EditorSidebar = React.memo(() => {
-  const { state, dispatch } = useEditor();
-  const activeTab = state?.activeSidebarTab || 'media';
+  const { activeSidebarTab, setSidebarTab } = useEditor();
+  const activeTab = activeSidebarTab || 'media';
 
   const setTab = useCallback((tabId: string) => {
-    dispatch({ type: 'SET_SIDEBAR_TAB', payload: tabId });
-  }, [dispatch]);
+    setSidebarTab(tabId as typeof activeSidebarTab);
+  }, [setSidebarTab]);
 
   const activeTabLabel = useMemo(() => {
     return [...TABS, ...BOTTOM_TABS].find(t => t.id === activeTab)?.label || 'Media';
@@ -50,18 +50,21 @@ export const EditorSidebar = React.memo(() => {
             const isActive = activeTab === tab.id;
             
             return (
-              <Tooltip key={tab.id} content={tab.label} position="right">
-                <button
-                  onClick={() => setTab(tab.id)}
-                  className={cn(
-                    "w-10 h-10 flex items-center justify-center transition-all duration-200",
-                    isActive 
-                      ? "text-violet-400 bg-violet-500/10 rounded-lg" 
-                      : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg"
-                  )}
-                >
-                  <Icon className="w-5 h-5" />
-                </button>
+              <Tooltip key={tab.id}>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => setTab(tab.id)}
+                    className={cn(
+                      "w-10 h-10 flex items-center justify-center transition-all duration-200",
+                      isActive 
+                        ? "text-violet-400 bg-violet-500/10 rounded-lg" 
+                        : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg"
+                    )}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">{tab.label}</TooltipContent>
               </Tooltip>
             );
           })}
@@ -73,18 +76,21 @@ export const EditorSidebar = React.memo(() => {
             const isActive = activeTab === tab.id;
             
             return (
-              <Tooltip key={tab.id} content={tab.label} position="right">
-                <button
-                  onClick={() => setTab(tab.id)}
-                  className={cn(
-                    "w-10 h-10 flex items-center justify-center transition-all duration-200",
-                    isActive 
-                      ? "text-violet-400 bg-violet-500/10 rounded-lg" 
-                      : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg"
-                  )}
-                >
-                  <Icon className="w-5 h-5" />
-                </button>
+              <Tooltip key={tab.id}>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => setTab(tab.id)}
+                    className={cn(
+                      "w-10 h-10 flex items-center justify-center transition-all duration-200",
+                      isActive 
+                        ? "text-violet-400 bg-violet-500/10 rounded-lg" 
+                        : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg"
+                    )}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">{tab.label}</TooltipContent>
               </Tooltip>
             );
           })}

@@ -9,15 +9,15 @@ import { Badge } from '@/components/ui/badge';
 import { useEditor } from '@/hooks/use-editor-state';
 
 export function InspectorPanel() {
-  const { state, dispatch } = useEditor();
+  const { selectedClipIds, tracks } = useEditor();
   const [activeTab, setActiveTab] = useState<'properties' | 'transform' | 'style' | 'animation'>('properties');
 
-  const selectedClipId = state.selectedClipIds?.[0];
+  const selectedClipId = selectedClipIds?.[0];
   let selectedClip = null;
   
   if (selectedClipId) {
-    for (const track of state.tracks) {
-      const clip = track.clips.find((c: any) => c.id === selectedClipId);
+    for (const track of tracks) {
+      const clip = track.clips.find((c) => c.id === selectedClipId);
       if (clip) {
         selectedClip = clip;
         break;

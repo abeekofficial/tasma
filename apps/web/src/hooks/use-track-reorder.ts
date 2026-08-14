@@ -28,7 +28,7 @@ export function useTrackReorder(options: UseTrackReorderOptions): UseTrackReorde
     e.stopPropagation();
     
     const track = store.tracks.find(t => t.id === trackId);
-    if (track?.locked) return;
+    if (track?.isLocked) return;
     
     const initialIndex = store.tracks.findIndex(t => t.id === trackId);
     if (initialIndex === -1) return;

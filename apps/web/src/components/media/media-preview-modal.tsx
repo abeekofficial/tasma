@@ -5,14 +5,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Info, Download, Share2, MoreHorizontal, Play, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface MediaPreviewModalProps {
-  isOpen: boolean;
+  isOpen?: boolean;
   onClose: () => void;
   mediaUrl?: string;
   type?: "video" | "image";
+  media?: any;
 }
 
 export function MediaPreviewModal({
-  isOpen,
+  isOpen = true,
   onClose,
   mediaUrl,
   type = "video",

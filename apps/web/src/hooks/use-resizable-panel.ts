@@ -14,7 +14,7 @@ export interface UseResizablePanelOptions {
 export interface UseResizablePanelReturn {
   size: number;
   isDragging: boolean;
-  handleRef: React.RefObject<HTMLDivElement>;
+  handleRef: React.RefObject<HTMLDivElement | null>;
   handleProps: {
     onMouseDown: (e: React.MouseEvent) => void;
     onKeyDown: (e: React.KeyboardEvent) => void;

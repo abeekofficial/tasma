@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useEditor } from '@/hooks/use-editor-state';
 
 export function LayersPanel() {
-  const { state, dispatch } = useEditor();
+  const { tracks, selectedTrackId, selectedClipIds, selectTrack, selectClips } = useEditor();
 
   const getIcon = (type: string) => {
     switch (type) {
@@ -33,7 +33,7 @@ export function LayersPanel() {
     }
   };
 
-  if (state.tracks.length === 0) {
+  if (tracks.length === 0) {
     return (
       <div className="flex flex-col h-full bg-[#1c1c22]/80 backdrop-blur-xl border-r border-zinc-800">
         <div className="p-4 border-b border-zinc-800">
@@ -55,9 +55,9 @@ export function LayersPanel() {
       </div>
 
       <div className="flex-1 overflow-y-auto py-2">
-        {state.tracks.map((track) => {
+        {tracks.map((track) => {
           const TrackIcon = getIcon(track.type);
-          const isSelected = state.selectedTrackId === track.id;
+          const isSelected = selectedTrackId === track.id;
           
           return (
             <div key={track.id} className="mb-1">
@@ -67,7 +67,7 @@ export function LayersPanel() {
                   "flex items-center px-2 py-1.5 group cursor-pointer transition-colors hover:bg-[#27272a]/80",
                   isSelected && "bg-violet-500/10 text-violet-400"
                 )}
-                onClick={() => dispatch({ type: 'SELECT_TRACK', payload: { trackId: track.id } })}
+                onClick={() => selectTrack(track.id)}
               >
                 <GripVertical className="w-3.5 h-3.5 text-zinc-600 mr-1 opacity-0 group-hover:opacity-100 transition-opacity" />
                 <ChevronDown className="w-3.5 h-3.5 text-zinc-500 mr-1.5" />
@@ -87,7 +87,7 @@ export function LayersPanel() {
               {/* Clip Leaf Nodes */}
               <div className="pl-9 pr-2 border-l border-zinc-800/50 ml-4 py-1 space-y-0.5">
                 {track.clips.map(clip => {
-                   const isClipSelected = state.selectedClipIds?.includes(clip.id);
+                   const isClipSelected = selectedClipIds?.includes(clip.id);
                    return (
                     <div 
                       key={clip.id}
@@ -95,7 +95,7 @@ export function LayersPanel() {
                         "flex items-center py-1 px-2 rounded-md group cursor-pointer transition-colors hover:bg-[#27272a]/80",
                         isClipSelected && "bg-violet-500/10 text-violet-400"
                       )}
-                      onClick={() => dispatch({ type: 'SELECT_CLIPS', payload: { clipIds: [clip.id] } })}
+                      onClick={() => selectClips([clip.id])}
                     >
                       <div className={cn("w-1.5 h-1.5 rounded-full mr-2", getColor(clip.type))} />
                       <span className="text-[11px] truncate flex-1 text-zinc-300">{clip.name}</span>

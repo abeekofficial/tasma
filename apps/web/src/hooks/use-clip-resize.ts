@@ -2,8 +2,12 @@
 
 import { useState, useCallback, useRef } from 'react';
 import { useEditorStore } from '@/stores/editor-store';
-import { pixelsToTime, clampTime } from '@/lib/timeline/time-utils';
+import { pixelsToTime } from '@/lib/timeline/time-utils';
 import { snapTime } from '@/lib/timeline/snap-engine';
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(value, max));
+}
 
 interface UseClipResizeOptions {
   clipId: string;
@@ -35,7 +39,7 @@ export function useClipResize(options: UseClipResizeOptions): UseClipResizeRetur
       const c = t.clips.find((c: any) => c.id === clipId);
       if (c) {
         targetClip = c;
-        trackLocked = t.locked;
+        trackLocked = t.isLocked;
         break;
       }
     }
@@ -55,21 +59,33 @@ export function useClipResize(options: UseClipResizeOptions): UseClipResizeRetur
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const deltaX = moveEvent.clientX - dragState.current.startX;
-      const deltaTime = pixelsToTime(deltaX, store.pixelsPerSecond, store.zoom);
+      const deltaTime = pixelsToTime(deltaX, store.pixelsPerSecond);
       
       if (edge === 'start') {
         let newStartTime = dragState.current.initialStartTime + deltaTime;
         if (store.snapEnabled) {
-          newStartTime = snapTime(newStartTime, store.tracks, store.markers, store.snapThreshold);
+          newStartTime = snapTime(newStartTime, store.tracks, store.markers, store.currentTime, {
+            enabled: true,
+            threshold: store.snapThreshold,
+            pixelsPerSecond: store.pixelsPerSecond,
+            magneticTimeline: store.magneticTimeline,
+            excludeClipIds: [clipId],
+          }).time;
         }
-        newStartTime = clampTime(newStartTime, 0, dragState.current.initialEndTime - 0.1);
+        newStartTime = clamp(newStartTime, 0, dragState.current.initialEndTime - 0.1);
         store.trimClipStart(clipId, newStartTime);
       } else {
         let newEndTime = dragState.current.initialEndTime + deltaTime;
         if (store.snapEnabled) {
-          newEndTime = snapTime(newEndTime, store.tracks, store.markers, store.snapThreshold);
+          newEndTime = snapTime(newEndTime, store.tracks, store.markers, store.currentTime, {
+            enabled: true,
+            threshold: store.snapThreshold,
+            pixelsPerSecond: store.pixelsPerSecond,
+            magneticTimeline: store.magneticTimeline,
+            excludeClipIds: [clipId],
+          }).time;
         }
-        newEndTime = clampTime(newEndTime, dragState.current.initialStartTime + 0.1, store.duration);
+        newEndTime = clamp(newEndTime, dragState.current.initialStartTime + 0.1, store.duration);
         store.trimClipEnd(clipId, newEndTime);
       }
     };

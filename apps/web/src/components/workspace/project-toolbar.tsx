@@ -9,9 +9,10 @@ export type ViewMode = "grid" | "list";
 interface ProjectToolbarProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
+  onCreateProject?: () => void;
 }
 
-export function ProjectToolbar({ viewMode, onViewModeChange }: ProjectToolbarProps) {
+export function ProjectToolbar({ viewMode, onViewModeChange, onCreateProject }: ProjectToolbarProps) {
   const [searchQuery, setSearchQuery] = useState("");
 
   return (

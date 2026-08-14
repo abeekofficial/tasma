@@ -9,9 +9,11 @@ interface OtpInputProps {
   value?: string
   onChange?: (value: string) => void
   className?: string
+  onComplete?: (code: string) => void
+  disabled?: boolean
 }
 
-export function OtpInput({ length = 6, value = "", onChange, className }: OtpInputProps) {
+export function OtpInput({ length = 6, value = "", onChange, className, onComplete, disabled }: OtpInputProps) {
   const [otp, setOtp] = React.useState<string[]>(Array(length).fill(""))
   const inputRefs = React.useRef<(HTMLInputElement | null)[]>([])
   
@@ -50,6 +52,10 @@ export function OtpInput({ length = 6, value = "", onChange, className }: OtpInp
     
     if (onChange) {
       onChange(newOtp.join(""))
+    }
+    
+    if (onComplete && newOtp.join("").length === length && !newOtp.includes("")) {
+      onComplete(newOtp.join(""))
     }
 
     if (char !== "") {
@@ -117,6 +123,7 @@ export function OtpInput({ length = 6, value = "", onChange, className }: OtpInp
             value={char}
             onChange={(e) => handleChange(e, index)}
             onKeyDown={(e) => handleKeyDown(e, index)}
+            disabled={disabled}
             className={cn(
               "w-12 h-14 text-center text-lg font-semibold rounded-xl bg-white/5 border border-white/10",
               "focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all shadow-sm",

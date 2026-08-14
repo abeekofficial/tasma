@@ -180,7 +180,7 @@ export default function BlogPage() {
           className="grid md:grid-cols-2 lg:grid-cols-2 gap-8 mb-24"
         >
           {posts.map((post) => (
-            <motion.div key={post.slug} variants={itemVariants}>
+            <motion.div key={post.slug} variants={itemVariants as any}>
               <Link href={`/blog/${post.slug}`} className="group block h-full">
                 <div className="h-full p-8 rounded-3xl bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-300 flex flex-col">
                   

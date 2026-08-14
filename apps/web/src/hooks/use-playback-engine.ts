@@ -6,8 +6,8 @@ import { snapToFrame } from '@/lib/timeline/time-utils';
 
 export function usePlaybackEngine(): void {
   const store = useEditorStore();
-  const requestRef = useRef<number>();
-  const lastTimeRef = useRef<number>();
+  const requestRef = useRef<number | undefined>(undefined);
+  const lastTimeRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     // We assume the store has `isPlaying`, `currentTime`, `duration`, `fps`, `seek`, and `pause` 

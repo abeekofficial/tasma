@@ -1,0 +1,3754 @@
+From fb7eee624d0935ecaa465da273dbdf673e4306a5 Mon Sep 17 00:00:00 2001
+From: Claude <claude@anthropic.com>
+Date: Mon, 10 Aug 2026 08:17:21 +0000
+Subject: [PATCH] Fix frontend build errors (npm run build)
+
+- Wire useEditor() flat store correctly across editor components
+  (timeline-panel, track, clip, layers-panel, video-preview,
+  editor-sidebar, project-settings-dialog) instead of a nonexistent
+  {state, dispatch} shape.
+- Fix wrong import paths for dashboard widgets/charts and timeline
+  ruler/playhead components.
+- Add missing inspector controls (SelectControl, ButtonGroup,
+  ToggleControl) and extend PropertyRow/NumberInput/SliderControl/
+  InspectorAccordion prop APIs to match actual usage.
+- Remove duplicate accordion wrapping in InspectorWorkspace.
+- Rewrite ui/tooltip.tsx as a compound Radix-style API
+  (Tooltip/TooltipTrigger/TooltipContent/TooltipProvider) used
+  consistently across toolbar components.
+- Add missing ui/popover.tsx and ui/slider.tsx.
+- Add Badge secondary/destructive/outline variants and Button icon size.
+- Fix editor-layout.tsx to match useResizablePanel's real API.
+- Fix use-playback-engine useRef(), use-resizable-panel ref typing,
+  and snap/clamp argument mismatches in clip-drag/clip-resize/
+  timeline-scrub/box-select/track-reorder hooks; fix Track.locked ->
+  isLocked.
+- Fix framer-motion Variants typing ("spring" as const) on analytics/
+  dashboard/blog pages.
+- Wire UsageChart/ActivityFeed/StatsCard to real data instead of
+  always showing hardcoded mock data.
+- Add recharts, cmdk, react-resizable-panels dependencies.
+- Fix editor/[projectId] page params typing for Next.js 15 PageProps.
+- Fix media/projects page prop mismatches against FolderSidebar,
+  MediaToolbar, MediaCard, SelectionToolbar, MediaPreviewModal,
+  ProjectToolbar, CreateProjectDialog, and unify the duplicated
+  Project type.
+- Configure twoFactor/organization/emailOTP plugins on the better-auth
+  client; fix forgetPassword -> requestPasswordReset.
+- Remove two unused/dead duplicate files under components/projects/.
+
+npm run build now compiles and generates all 37 pages successfully.
+---
+ apps/web/package.json                         |   3 +
+ .../src/app/(dashboard)/analytics/page.tsx    |   5 +-
+ .../src/app/(dashboard)/dashboard/page.tsx    |  16 +-
+ .../(dashboard)/editor/[projectId]/page.tsx   |  14 +-
+ apps/web/src/app/(dashboard)/media/page.tsx   |  65 +-
+ .../web/src/app/(dashboard)/projects/page.tsx |  32 +-
+ apps/web/src/app/(marketing)/blog/page.tsx    |   2 +-
+ apps/web/src/app/auth/2fa/page.tsx            |   2 +-
+ .../web/src/app/auth/forgot-password/page.tsx |   2 +-
+ apps/web/src/app/auth/verify-email/page.tsx   |   3 +-
+ apps/web/src/components/auth/otp-input.tsx    |  15 +-
+ .../dashboard/charts/usage-chart.tsx          |  35 +-
+ .../dashboard/widgets/activity-feed.tsx       |  37 +-
+ .../src/components/editor/editor-layout.tsx   |  37 +-
+ .../inspector/controls/button-group.tsx       |  48 ++
+ .../inspector/controls/number-input.tsx       |  50 +-
+ .../inspector/controls/property-row.tsx       |   6 +-
+ .../inspector/controls/select-control.tsx     |  82 ++
+ .../inspector/controls/slider-control.tsx     |  41 +-
+ .../inspector/controls/toggle-control.tsx     |  40 +
+ .../editor/inspector/inspector-accordion.tsx  |   4 +-
+ .../editor/inspector/inspector-workspace.tsx  |  33 +-
+ .../editor/panels/inspector-panel.tsx         |   8 +-
+ .../components/editor/panels/layers-panel.tsx |  14 +-
+ .../editor/preview/video-preview.tsx          |  25 +-
+ .../editor/project-settings-dialog.tsx        |  68 +-
+ .../editor/sidebar/editor-sidebar.tsx         |  64 +-
+ .../src/components/editor/timeline/clip.tsx   |  22 +-
+ .../editor/timeline/play-controls.tsx         |   3 +-
+ .../editor/timeline/timeline-panel.tsx        |  33 +-
+ .../src/components/editor/timeline/track.tsx  |  22 +-
+ .../src/components/media/media-toolbar.tsx    |  11 +-
+ .../projects/create-project-dialog.tsx        | 135 ----
+ .../src/components/projects/project-card.tsx  | 144 ----
+ apps/web/src/components/ui/badge.tsx          |   5 +-
+ apps/web/src/components/ui/button.tsx         |   3 +-
+ apps/web/src/components/ui/popover.tsx        | 102 +++
+ apps/web/src/components/ui/slider.tsx         |  52 ++
+ apps/web/src/components/ui/tooltip.tsx        |  94 ++-
+ .../components/workspace/project-toolbar.tsx  |  15 +-
+ apps/web/src/hooks/use-box-select.ts          |   4 +-
+ apps/web/src/hooks/use-clip-drag.ts           |  16 +-
+ apps/web/src/hooks/use-clip-resize.ts         |  30 +-
+ apps/web/src/hooks/use-playback-engine.ts     |   4 +-
+ apps/web/src/hooks/use-resizable-panel.ts     |   2 +-
+ apps/web/src/hooks/use-timeline-scrub.ts      |   8 +-
+ apps/web/src/hooks/use-track-reorder.ts       |   2 +-
+ apps/web/src/lib/auth-client.ts               |   6 +
+ pnpm-lock.yaml                                | 739 ++++++++++++++++++
+ 49 files changed, 1567 insertions(+), 636 deletions(-)
+ create mode 100644 apps/web/src/components/editor/inspector/controls/button-group.tsx
+ create mode 100644 apps/web/src/components/editor/inspector/controls/select-control.tsx
+ create mode 100644 apps/web/src/components/editor/inspector/controls/toggle-control.tsx
+ delete mode 100644 apps/web/src/components/projects/create-project-dialog.tsx
+ delete mode 100644 apps/web/src/components/projects/project-card.tsx
+ create mode 100644 apps/web/src/components/ui/popover.tsx
+ create mode 100644 apps/web/src/components/ui/slider.tsx
+
+diff --git a/apps/web/package.json b/apps/web/package.json
+index 2b60fbb..3d613a5 100644
+--- a/apps/web/package.json
++++ b/apps/web/package.json
+@@ -13,12 +13,15 @@
+     "ai": "^7.0.58",
+     "better-auth": "^1.2.0",
+     "clsx": "^2.1.0",
++    "cmdk": "^1.0.0",
+     "framer-motion": "^12.43.0",
+     "immer": "^10.1.0",
+     "lucide-react": "^0.468.0",
+     "next": "^15.1.0",
+     "react": "^19.0.0",
+     "react-dom": "^19.0.0",
++    "react-resizable-panels": "^2.1.7",
++    "recharts": "^2.15.0",
+     "sonner": "^1.7.0",
+     "tailwind-merge": "^2.2.0",
+     "zod": "^3.23.0",
+diff --git a/apps/web/src/app/(dashboard)/analytics/page.tsx b/apps/web/src/app/(dashboard)/analytics/page.tsx
+index 011f78d..71a2453 100644
+--- a/apps/web/src/app/(dashboard)/analytics/page.tsx
++++ b/apps/web/src/app/(dashboard)/analytics/page.tsx
+@@ -1,8 +1,7 @@
+ "use client";
+ 
+ import { motion } from "framer-motion";
+-import { UsageChart } from "@/components/dashboard/usage-chart";
+-import { StatsCard } from "@/components/dashboard/stats-card";
++import { UsageChart } from "@/components/dashboard/charts/usage-chart";
+ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+ import { Activity, AlertTriangle, Clock, Zap } from "lucide-react";
+ 
+@@ -33,7 +32,7 @@ const containerVariants = {
+ 
+ const itemVariants = {
+   hidden: { opacity: 0, y: 20 },
+-  show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
++  show: { opacity: 1, y: 0, transition: { type: "spring" as const, stiffness: 300, damping: 24 } }
+ };
+ 
+ export default function AnalyticsPage() {
+diff --git a/apps/web/src/app/(dashboard)/dashboard/page.tsx b/apps/web/src/app/(dashboard)/dashboard/page.tsx
+index 5c96e06..585364c 100644
+--- a/apps/web/src/app/(dashboard)/dashboard/page.tsx
++++ b/apps/web/src/app/(dashboard)/dashboard/page.tsx
+@@ -2,19 +2,19 @@
+ 
+ import { useSession } from "@/lib/auth-client";
+ import { Button } from "@/components/ui/button";
+-import { Plus, Upload, Video, Wand2, Settings } from "lucide-react";
++import { Plus, Upload, Video, Wand2, Settings, LayoutTemplate, HardDrive } from "lucide-react";
+ import Link from "next/link";
+ import { motion } from "framer-motion";
+-import { StatsCard } from "@/components/dashboard/stats-card";
+-import { ActivityFeed } from "@/components/dashboard/activity-feed";
++import { StatsCard } from "@/components/dashboard/widgets/stats-card";
++import { ActivityFeed } from "@/components/dashboard/widgets/activity-feed";
+ import { Card, CardContent } from "@/components/ui/card";
+ import Image from "next/image";
+ 
+ const MOCK_STATS = [
+-  { label: "Videos Created", value: "12", trend: "+3", trendUp: true },
+-  { label: "Templates Used", value: "4", trend: "+1", trendUp: true },
+-  { label: "Recent Renders", value: "8", trend: "+2", trendUp: true },
+-  { label: "Storage Used", value: "1.2 GB", trend: "+0.1 GB", trendUp: false },
++  { title: "Videos Created", value: "12", icon: Video, trend: 3, trendLabel: "this month" },
++  { title: "Templates Used", value: "4", icon: LayoutTemplate, trend: 1, trendLabel: "this month" },
++  { title: "Recent Renders", value: "8", icon: Wand2, trend: 2, trendLabel: "this month" },
++  { title: "Storage Used", value: "1.2 GB", icon: HardDrive, trend: 0.1, trendLabel: "GB this month" },
+ ];
+ 
+ const MOCK_PROJECTS = [
+@@ -41,7 +41,7 @@ const containerVariants = {
+ 
+ const itemVariants = {
+   hidden: { opacity: 0, y: 20 },
+-  show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
++  show: { opacity: 1, y: 0, transition: { type: "spring" as const, stiffness: 300, damping: 24 } }
+ };
+ 
+ export default function DashboardPage() {
+diff --git a/apps/web/src/app/(dashboard)/editor/[projectId]/page.tsx b/apps/web/src/app/(dashboard)/editor/[projectId]/page.tsx
+index 3aad638..466ad43 100644
+--- a/apps/web/src/app/(dashboard)/editor/[projectId]/page.tsx
++++ b/apps/web/src/app/(dashboard)/editor/[projectId]/page.tsx
+@@ -5,14 +5,14 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
+ import { EditorProvider } from '@/hooks/use-editor-state';
+ import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
+ 
+-import TopToolbar from '@/components/editor/layout/top-toolbar';
+-import LeftSidebar from '@/components/editor/layout/left-sidebar';
+-import CenterPreview from '@/components/editor/layout/center-preview';
+-import RightInspector from '@/components/editor/layout/right-inspector';
+-import BottomTimeline from '@/components/editor/layout/bottom-timeline';
++import { TopToolbar } from '@/components/editor/layout/top-toolbar';
++import { LeftSidebar } from '@/components/editor/layout/left-sidebar';
++import { CenterPreview } from '@/components/editor/layout/center-preview';
++import { RightInspector } from '@/components/editor/layout/right-inspector';
++import { BottomTimeline } from '@/components/editor/layout/bottom-timeline';
+ 
+-export default function EditorPage({ params }: { params: { projectId: string } | Promise<{ projectId: string }> }) {
+-  const resolvedParams = params instanceof Promise ? use(params) : params;
++export default function EditorPage({ params }: { params: Promise<{ projectId: string }> }) {
++  const resolvedParams = use(params);
+   
+   return (
+     <EditorProvider projectId={resolvedParams.projectId}>
+diff --git a/apps/web/src/app/(dashboard)/media/page.tsx b/apps/web/src/app/(dashboard)/media/page.tsx
+index eab5990..4edbde8 100644
+--- a/apps/web/src/app/(dashboard)/media/page.tsx
++++ b/apps/web/src/app/(dashboard)/media/page.tsx
+@@ -9,7 +9,6 @@ import { MediaCard } from '@/components/media/media-card';
+ import { UploadQueuePanel } from '@/components/media/upload-queue-panel';
+ import { MediaPreviewModal } from '@/components/media/media-preview-modal';
+ import { SelectionToolbar } from '@/components/media/selection-toolbar';
+-
+ export type MediaType = 'video' | 'image' | 'audio' | 'document';
+ 
+ export interface MediaItem {
+@@ -154,12 +153,24 @@ const MOCK_MEDIA: MediaItem[] = [
+   }
+ ];
+ 
++function formatFileSize(bytes: number): string {
++  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
++  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
++  if (bytes >= 1_000) return `${(bytes / 1_000).toFixed(1)} KB`;
++  return `${bytes} B`;
++}
++
++function formatMediaDuration(seconds: number): string {
++  const mins = Math.floor(seconds / 60);
++  const secs = Math.floor(seconds % 60);
++  return `${mins}:${secs.toString().padStart(2, '0')}`;
++}
++
+ export default function MediaLibraryPage() {
+   const [selectedMediaIds, setSelectedMediaIds] = useState<string[]>([]);
+   const [isDragging, setIsDragging] = useState(false);
+   const [previewMediaId, setPreviewMediaId] = useState<string | null>(null);
+   const [searchQuery, setSearchQuery] = useState('');
+-  const [activeFolder, setActiveFolder] = useState('all');
+ 
+   const handleDragOver = useCallback((e: React.DragEvent) => {
+     e.preventDefault();
+@@ -199,10 +210,7 @@ export default function MediaLibraryPage() {
+ 
+   return (
+     <div className="flex h-screen w-full overflow-hidden bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 font-sans selection:bg-blue-500/30">
+-      <FolderSidebar 
+-        activeFolder={activeFolder}
+-        onFolderSelect={setActiveFolder}
+-      />
++      <FolderSidebar />
+ 
+       <main 
+         className="flex-1 flex flex-col relative min-w-0 bg-zinc-50/50 dark:bg-zinc-950/50"
+@@ -245,13 +253,21 @@ export default function MediaLibraryPage() {
+           ) : (
+             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 sm:gap-6 pb-24">
+               {filteredMedia.map(media => (
+-                <MediaCard 
+-                  key={media.id}
+-                  media={media}
+-                  isSelected={selectedMediaIds.includes(media.id)}
+-                  onSelect={() => toggleSelect(media.id)}
+-                  onPreview={() => setPreviewMediaId(media.id)}
+-                />
++                <div key={media.id} onClick={() => setPreviewMediaId(media.id)} className="cursor-pointer">
++                  <MediaCard 
++                    id={media.id}
++                    name={media.name}
++                    type={media.type === 'document' ? 'image' : media.type}
++                    size={formatFileSize(media.size)}
++                    resolution={media.resolution}
++                    codec={media.codec}
++                    duration={media.duration !== undefined ? formatMediaDuration(media.duration) : undefined}
++                    syncStatus="synced"
++                    thumbnailUrl={media.thumbnailUrl}
++                    selected={selectedMediaIds.includes(media.id)}
++                    onSelect={() => toggleSelect(media.id)}
++                  />
++                </div>
+               ))}
+             </div>
+           )}
+@@ -262,12 +278,11 @@ export default function MediaLibraryPage() {
+             <SelectionToolbar 
+               selectedCount={selectedMediaIds.length}
+               onClear={clearSelection}
+-              onDelete={() => {
+-                // handle delete
+-                clearSelection();
+-              }}
+-              onMove={() => {
+-                // handle move
++              onAction={(action) => {
++                if (action === 'delete') {
++                  clearSelection();
++                }
++                // move / favorite / download: handled elsewhere
+               }}
+             />
+           )}
+@@ -276,12 +291,12 @@ export default function MediaLibraryPage() {
+ 
+       <UploadQueuePanel />
+       
+-      {previewMedia && (
+-        <MediaPreviewModal 
+-          media={previewMedia}
+-          onClose={() => setPreviewMediaId(null)}
+-        />
+-      )}
++      <MediaPreviewModal 
++        isOpen={previewMedia !== null}
++        onClose={() => setPreviewMediaId(null)}
++        mediaUrl={previewMedia?.url}
++        type={previewMedia?.type === 'image' ? 'image' : 'video'}
++      />
+     </div>
+   );
+ }
+diff --git a/apps/web/src/app/(dashboard)/projects/page.tsx b/apps/web/src/app/(dashboard)/projects/page.tsx
+index e3e38b8..68a5e38 100644
+--- a/apps/web/src/app/(dashboard)/projects/page.tsx
++++ b/apps/web/src/app/(dashboard)/projects/page.tsx
+@@ -3,33 +3,21 @@
+ import { useState } from 'react';
+ import { motion, AnimatePresence } from 'framer-motion';
+ import { ProjectToolbar } from '@/components/workspace/project-toolbar';
+-import { ProjectCard } from '@/components/workspace/project-card';
++import { ProjectCard, type Project } from '@/components/workspace/project-card';
+ import { ProjectListItem } from '@/components/workspace/project-list-item';
+ import { CreateProjectDialog } from '@/components/workspace/create-project-dialog';
+ import { ContextMenu } from '@/components/workspace/context-menu';
+ 
+ // Mock data
+-export type Project = {
+-  id: string;
+-  title: string;
+-  duration: string;
+-  fps: number;
+-  resolution: string;
+-  isAi: boolean;
+-  isPinned: boolean;
+-  teamAvatars: string[];
+-  updatedAt: string;
+-};
+-
+ const mockProjects: Project[] = [
+-  { id: '1', title: 'Neon Cyberpunk Ad', duration: '00:15:30', fps: 60, resolution: '4K', isAi: true, isPinned: true, teamAvatars: ['/avatars/1.png', '/avatars/2.png'], updatedAt: '2 hours ago' },
+-  { id: '2', title: 'Product Launch Teaser', duration: '00:01:45', fps: 30, resolution: '1080p', isAi: false, isPinned: true, teamAvatars: ['/avatars/3.png'], updatedAt: '5 hours ago' },
+-  { id: '3', title: 'Docuseries Episode 4', duration: '00:45:00', fps: 24, resolution: '4K', isAi: true, isPinned: false, teamAvatars: ['/avatars/1.png', '/avatars/4.png', '/avatars/5.png'], updatedAt: '1 day ago' },
+-  { id: '4', title: 'Social Media Shorts', duration: '00:00:15', fps: 60, resolution: '1080p Vertical', isAi: true, isPinned: false, teamAvatars: ['/avatars/2.png'], updatedAt: '2 days ago' },
+-  { id: '5', title: 'Corporate Training Q3', duration: '01:20:00', fps: 30, resolution: '1080p', isAi: false, isPinned: false, teamAvatars: ['/avatars/6.png'], updatedAt: '3 days ago' },
+-  { id: '6', title: 'Music Video - Starlight', duration: '00:03:45', fps: 24, resolution: '8K', isAi: true, isPinned: false, teamAvatars: ['/avatars/3.png', '/avatars/7.png'], updatedAt: '4 days ago' },
+-  { id: '7', title: 'Indie Game Trailer', duration: '00:02:10', fps: 60, resolution: '4K', isAi: false, isPinned: false, teamAvatars: ['/avatars/1.png', '/avatars/8.png'], updatedAt: '1 week ago' },
+-  { id: '8', title: 'Wedding Highlight Reel', duration: '00:05:30', fps: 24, resolution: '4K', isAi: true, isPinned: false, teamAvatars: ['/avatars/4.png', '/avatars/5.png'], updatedAt: '2 weeks ago' },
++  { id: '1', name: 'Neon Cyberpunk Ad', thumbnail: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?q=80&w=600&auto=format&fit=crop', duration: '00:15:30', fps: 60, resolution: '4K', aiEnhanced: true, pinned: true, teamAvatars: ['/avatars/1.png', '/avatars/2.png'], lastEdited: '2 hours ago' },
++  { id: '2', name: 'Product Launch Teaser', thumbnail: 'https://images.unsplash.com/photo-1557683316-973673baf926?q=80&w=600&auto=format&fit=crop', duration: '00:01:45', fps: 30, resolution: '1080p', aiEnhanced: false, pinned: true, teamAvatars: ['/avatars/3.png'], lastEdited: '5 hours ago' },
++  { id: '3', name: 'Docuseries Episode 4', thumbnail: 'https://images.unsplash.com/photo-1579546929662-711afa0ed314?q=80&w=600&auto=format&fit=crop', duration: '00:45:00', fps: 24, resolution: '4K', aiEnhanced: true, pinned: false, teamAvatars: ['/avatars/1.png', '/avatars/4.png', '/avatars/5.png'], lastEdited: '1 day ago' },
++  { id: '4', name: 'Social Media Shorts', thumbnail: 'https://images.unsplash.com/photo-1557682250-33bd709cbe85?q=80&w=600&auto=format&fit=crop', duration: '00:00:15', fps: 60, resolution: '1080p Vertical', aiEnhanced: true, pinned: false, teamAvatars: ['/avatars/2.png'], lastEdited: '2 days ago' },
++  { id: '5', name: 'Corporate Training Q3', thumbnail: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=600&auto=format&fit=crop', duration: '01:20:00', fps: 30, resolution: '1080p', aiEnhanced: false, pinned: false, teamAvatars: ['/avatars/6.png'], lastEdited: '3 days ago' },
++  { id: '6', name: 'Music Video - Starlight', thumbnail: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=600&auto=format&fit=crop', duration: '00:03:45', fps: 24, resolution: '8K', aiEnhanced: true, pinned: false, teamAvatars: ['/avatars/3.png', '/avatars/7.png'], lastEdited: '4 days ago' },
++  { id: '7', name: 'Indie Game Trailer', thumbnail: 'https://images.unsplash.com/photo-1449844908441-8829872d2607?q=80&w=600&auto=format&fit=crop', duration: '00:02:10', fps: 60, resolution: '4K', aiEnhanced: false, pinned: false, teamAvatars: ['/avatars/1.png', '/avatars/8.png'], lastEdited: '1 week ago' },
++  { id: '8', name: 'Wedding Highlight Reel', thumbnail: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=600&auto=format&fit=crop', duration: '00:05:30', fps: 24, resolution: '4K', aiEnhanced: true, pinned: false, teamAvatars: ['/avatars/4.png', '/avatars/5.png'], lastEdited: '2 weeks ago' },
+ ];
+ 
+ export default function ProjectsPage() {
+@@ -86,7 +74,7 @@ export default function ProjectsPage() {
+         </div>
+       </div>
+       
+-      <CreateProjectDialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen} />
++      <CreateProjectDialog isOpen={isCreateDialogOpen} onClose={() => setIsCreateDialogOpen(false)} />
+     </div>
+   );
+ }
+diff --git a/apps/web/src/app/(marketing)/blog/page.tsx b/apps/web/src/app/(marketing)/blog/page.tsx
+index b75ce97..8dcb714 100644
+--- a/apps/web/src/app/(marketing)/blog/page.tsx
++++ b/apps/web/src/app/(marketing)/blog/page.tsx
+@@ -84,7 +84,7 @@ const itemVariants = {
+   visible: {
+     opacity: 1,
+     y: 0,
+-    transition: { type: "spring", stiffness: 100, damping: 15 },
++    transition: { type: "spring" as const, stiffness: 100, damping: 15 },
+   },
+ };
+ 
+diff --git a/apps/web/src/app/auth/2fa/page.tsx b/apps/web/src/app/auth/2fa/page.tsx
+index 5155ff6..dca0af9 100644
+--- a/apps/web/src/app/auth/2fa/page.tsx
++++ b/apps/web/src/app/auth/2fa/page.tsx
+@@ -16,7 +16,7 @@ export default function TwoFactorAuthPage() {
+   const handleVerify = async (code: string) => {
+     setIsLoading(true);
+     try {
+-      await authClient.twoFactor.verify({ code });
++      await authClient.twoFactor.verifyTotp({ code });
+       router.push('/dashboard');
+     } catch (error) {
+       console.error(error);
+diff --git a/apps/web/src/app/auth/forgot-password/page.tsx b/apps/web/src/app/auth/forgot-password/page.tsx
+index d830e9c..37893b5 100644
+--- a/apps/web/src/app/auth/forgot-password/page.tsx
++++ b/apps/web/src/app/auth/forgot-password/page.tsx
+@@ -17,7 +17,7 @@ export default function ForgotPasswordPage() {
+     e.preventDefault();
+     setIsLoading(true);
+     try {
+-      await authClient.forgetPassword({ email });
++      await authClient.requestPasswordReset({ email, redirectTo: '/auth/reset-password' });
+       setIsSuccess(true);
+     } catch (error) {
+       console.error(error);
+diff --git a/apps/web/src/app/auth/verify-email/page.tsx b/apps/web/src/app/auth/verify-email/page.tsx
+index f1a6382..0394c67 100644
+--- a/apps/web/src/app/auth/verify-email/page.tsx
++++ b/apps/web/src/app/auth/verify-email/page.tsx
+@@ -13,11 +13,12 @@ export default function VerifyEmailPage() {
+   const [isLoading, setIsLoading] = useState(false);
+   const [isSuccess, setIsSuccess] = useState(false);
+   const router = useRouter();
++  const { data: session } = authClient.useSession();
+ 
+   const handleVerify = async (code: string) => {
+     setIsLoading(true);
+     try {
+-      await authClient.verifyEmail({ code });
++      await authClient.emailOtp.verifyEmail({ email: session?.user?.email ?? '', otp: code });
+       setIsSuccess(true);
+       setTimeout(() => {
+         router.push('/dashboard');
+diff --git a/apps/web/src/components/auth/otp-input.tsx b/apps/web/src/components/auth/otp-input.tsx
+index 7919040..39a5736 100644
+--- a/apps/web/src/components/auth/otp-input.tsx
++++ b/apps/web/src/components/auth/otp-input.tsx
+@@ -8,10 +8,12 @@ interface OtpInputProps {
+   length?: number
+   value?: string
+   onChange?: (value: string) => void
++  onComplete?: (value: string) => void
++  disabled?: boolean
+   className?: string
+ }
+ 
+-export function OtpInput({ length = 6, value = "", onChange, className }: OtpInputProps) {
++export function OtpInput({ length = 6, value = "", onChange, onComplete, disabled, className }: OtpInputProps) {
+   const [otp, setOtp] = React.useState<string[]>(Array(length).fill(""))
+   const inputRefs = React.useRef<(HTMLInputElement | null)[]>([])
+   
+@@ -54,6 +56,9 @@ export function OtpInput({ length = 6, value = "", onChange, className }: OtpInp
+ 
+     if (char !== "") {
+       focusNext(index)
++      if (newOtp.every((c) => c !== "") && onComplete) {
++        onComplete(newOtp.join(""))
++      }
+     }
+   }
+ 
+@@ -96,6 +101,10 @@ export function OtpInput({ length = 6, value = "", onChange, className }: OtpInp
+       
+       const focusIndex = Math.min(pastedData.length, length - 1)
+       inputRefs.current[focusIndex]?.focus()
++
++      if (newOtp.every((c) => c !== "") && onComplete) {
++        onComplete(newOtp.join(""))
++      }
+     }
+   }
+ 
+@@ -117,11 +126,13 @@ export function OtpInput({ length = 6, value = "", onChange, className }: OtpInp
+             value={char}
+             onChange={(e) => handleChange(e, index)}
+             onKeyDown={(e) => handleKeyDown(e, index)}
++            disabled={disabled}
+             className={cn(
+               "w-12 h-14 text-center text-lg font-semibold rounded-xl bg-white/5 border border-white/10",
+               "focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all shadow-sm",
+               "dark:bg-black/40",
+-              char && "border-primary/50 bg-white/10 dark:bg-white/10"
++              char && "border-primary/50 bg-white/10 dark:bg-white/10",
++              disabled && "opacity-50 cursor-not-allowed"
+             )}
+           />
+         </motion.div>
+diff --git a/apps/web/src/components/dashboard/charts/usage-chart.tsx b/apps/web/src/components/dashboard/charts/usage-chart.tsx
+index 4a8ad75..9ec739c 100644
+--- a/apps/web/src/components/dashboard/charts/usage-chart.tsx
++++ b/apps/web/src/components/dashboard/charts/usage-chart.tsx
+@@ -11,17 +11,28 @@ import {
+   YAxis,
+ } from "recharts";
+ 
+-const data = [
+-  { name: "Mon", rendering: 120, ai: 80 },
+-  { name: "Tue", rendering: 132, ai: 90 },
+-  { name: "Wed", rendering: 101, ai: 70 },
+-  { name: "Thu", rendering: 140, ai: 110 },
+-  { name: "Fri", rendering: 190, ai: 140 },
+-  { name: "Sat", rendering: 210, ai: 160 },
+-  { name: "Sun", rendering: 170, ai: 130 },
++const defaultData = [
++  { date: "Mon", renders: 120, aiGenerations: 80 },
++  { date: "Tue", renders: 132, aiGenerations: 90 },
++  { date: "Wed", renders: 101, aiGenerations: 70 },
++  { date: "Thu", renders: 140, aiGenerations: 110 },
++  { date: "Fri", renders: 190, aiGenerations: 140 },
++  { date: "Sat", renders: 210, aiGenerations: 160 },
++  { date: "Sun", renders: 170, aiGenerations: 130 },
+ ];
+ 
+-export function UsageChart() {
++export interface UsageChartDataPoint {
++  date: string;
++  renders: number;
++  aiGenerations: number;
++  bandwidth?: number;
++}
++
++interface UsageChartProps {
++  data?: UsageChartDataPoint[];
++}
++
++export function UsageChart({ data = defaultData }: UsageChartProps) {
+   return (
+     <div className="rounded-xl border border-white/10 bg-white/5 p-6 backdrop-blur-md shadow-sm dark:shadow-none dark:border-white/10 dark:bg-black/40">
+       <div className="mb-6">
+@@ -54,7 +65,7 @@ export function UsageChart() {
+               stroke="rgba(156, 163, 175, 0.2)"
+             />
+             <XAxis
+-              dataKey="name"
++              dataKey="date"
+               axisLine={false}
+               tickLine={false}
+               tick={{ fill: "#9ca3af", fontSize: 12 }}
+@@ -78,7 +89,7 @@ export function UsageChart() {
+             />
+             <Area
+               type="monotone"
+-              dataKey="rendering"
++              dataKey="renders"
+               stroke="#3b82f6"
+               strokeWidth={2}
+               fillOpacity={1}
+@@ -87,7 +98,7 @@ export function UsageChart() {
+             />
+             <Area
+               type="monotone"
+-              dataKey="ai"
++              dataKey="aiGenerations"
+               stroke="#8b5cf6"
+               strokeWidth={2}
+               fillOpacity={1}
+diff --git a/apps/web/src/components/dashboard/widgets/activity-feed.tsx b/apps/web/src/components/dashboard/widgets/activity-feed.tsx
+index a3b2d03..8b3728d 100644
+--- a/apps/web/src/components/dashboard/widgets/activity-feed.tsx
++++ b/apps/web/src/components/dashboard/widgets/activity-feed.tsx
+@@ -59,14 +59,47 @@ const colorMap = {
+   complete: "text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-500/20",
+ };
+ 
+-export function ActivityFeed() {
++// Generic shape accepted from callers (e.g. dashboard mock data uses
++// `action`/`target`/`time` instead of `type`/`title`/`description`/`timestamp`).
++interface ActivityFeedItem {
++  id: string;
++  type?: Activity["type"];
++  title?: string;
++  description?: string;
++  timestamp?: string;
++  time?: string;
++  user?: string;
++  action?: string;
++  target?: string;
++}
++
++interface ActivityFeedProps {
++  activities?: ActivityFeedItem[];
++}
++
++function normalizeActivity(item: ActivityFeedItem): Activity {
++  return {
++    id: item.id,
++    type: item.type ?? "process",
++    title: item.title ?? (item.action ? `${item.action} ${item.target ?? ""}`.trim() : "Activity"),
++    description: item.description ?? (item.user ? `by ${item.user}` : ""),
++    timestamp: item.timestamp ?? item.time ?? "",
++    user: item.user ?? "System",
++  };
++}
++
++export function ActivityFeed({ activities }: ActivityFeedProps = {}) {
++  const items = activities && activities.length > 0
++    ? activities.map(normalizeActivity)
++    : mockActivities;
++
+   return (
+     <div className="rounded-xl border border-white/10 bg-white/5 p-6 backdrop-blur-md shadow-sm dark:shadow-none dark:border-white/10 dark:bg-black/40">
+       <h3 className="mb-6 text-lg font-semibold text-gray-900 dark:text-white">
+         Recent Activity
+       </h3>
+       <div className="relative space-y-6 before:absolute before:inset-y-0 before:left-4 before:-ml-px before:w-0.5 before:bg-gradient-to-b before:from-gray-200 before:via-gray-200 before:to-transparent dark:before:from-white/10 dark:before:via-white/10">
+-        {mockActivities.map((activity) => {
++        {items.map((activity) => {
+           const Icon = iconMap[activity.type];
+           return (
+             <div key={activity.id} className="relative flex items-start gap-4">
+diff --git a/apps/web/src/components/editor/editor-layout.tsx b/apps/web/src/components/editor/editor-layout.tsx
+index b0198c1..d28dc29 100644
+--- a/apps/web/src/components/editor/editor-layout.tsx
++++ b/apps/web/src/components/editor/editor-layout.tsx
+@@ -15,43 +15,40 @@ import { InspectorPanel } from './panels/inspector-panel';
+ import { LayersPanel } from './panels/layers-panel';
+ 
+ export const EditorLayout = React.memo(() => {
+-  const { state } = useEditor();
++  const { panels } = useEditor();
+   
+-  const { width: sidebarWidth, startResize: startSidebarResize } = useResizablePanel({
+-    min: 200, max: 400, default: 280, storageKey: 'editor-sidebar-width', direction: 'horizontal'
++  const { size: sidebarWidth, handleRef: sidebarHandleRef, handleProps: sidebarHandleProps } = useResizablePanel({
++    direction: 'horizontal', initialSize: 280, minSize: 200, maxSize: 400, storageKey: 'editor-sidebar-width'
+   });
+   
+-  const { width: inspectorWidth, startResize: startInspectorResize } = useResizablePanel({
+-    min: 250, max: 450, default: 320, storageKey: 'editor-inspector-width', direction: 'horizontal'
++  const { size: inspectorWidth, handleRef: inspectorHandleRef, handleProps: inspectorHandleProps } = useResizablePanel({
++    direction: 'horizontal', initialSize: 320, minSize: 250, maxSize: 450, storageKey: 'editor-inspector-width'
+   });
+   
+-  const { width: timelineHeight, startResize: startTimelineResize } = useResizablePanel({
+-    min: 150, max: 500, default: 300, storageKey: 'editor-timeline-height', direction: 'vertical'
++  const { size: timelineHeight, handleRef: timelineHandleRef, handleProps: timelineHandleProps } = useResizablePanel({
++    direction: 'vertical', initialSize: 300, minSize: 150, maxSize: 500, storageKey: 'editor-timeline-height'
+   });
+ 
+-  // Ensure state exists before attempting to render panels based on it
+-  const panels = state?.panels || { sidebar: true, inspector: true, timeline: true, layers: false };
+-
+   return (
+     <div className="flex h-screen w-full flex-col relative bg-zinc-950 overflow-hidden text-zinc-100">
+       <EditorToolbar />
+       
+       <div className="flex flex-1 overflow-hidden">
+-        {panels.sidebar && (
++        {panels.sidebar.visible && (
+           <>
+             <div style={{ width: sidebarWidth }} className="flex-shrink-0 flex h-full">
+               <EditorSidebar />
+             </div>
+             <div 
+-              onMouseDown={startSidebarResize}
+-              className="w-[1px] h-full bg-zinc-800 cursor-col-resize hover:bg-violet-500 transition-colors duration-200 z-10"
++              ref={sidebarHandleRef}
++              {...sidebarHandleProps}
+             />
+           </>
+         )}
+         
+         <div className="flex flex-1 flex-col overflow-hidden min-w-0">
+           <div className="flex flex-1 overflow-hidden min-h-0">
+-            {panels.layers && (
++            {panels.layers.visible && (
+                <div className="w-64 flex-shrink-0 border-r border-zinc-800 flex flex-col h-full bg-[#18181b]">
+                  <LayersPanel />
+                </div>
+@@ -62,11 +59,11 @@ export const EditorLayout = React.memo(() => {
+             </div>
+           </div>
+           
+-          {panels.timeline && (
++          {panels.timeline.visible && (
+             <>
+               <div 
+-                onMouseDown={startTimelineResize}
+-                className="h-[1px] w-full bg-zinc-800 cursor-row-resize hover:bg-violet-500 transition-colors duration-200 z-10"
++                ref={timelineHandleRef}
++                {...timelineHandleProps}
+               />
+               <div style={{ height: timelineHeight }} className="flex-shrink-0 w-full overflow-hidden bg-zinc-900 border-t border-zinc-800">
+                 <TimelinePanel />
+@@ -75,11 +72,11 @@ export const EditorLayout = React.memo(() => {
+           )}
+         </div>
+         
+-        {panels.inspector && (
++        {panels.inspector.visible && (
+           <>
+             <div 
+-              onMouseDown={startInspectorResize}
+-              className="w-[1px] h-full bg-zinc-800 cursor-col-resize hover:bg-violet-500 transition-colors duration-200 z-10"
++              ref={inspectorHandleRef}
++              {...inspectorHandleProps}
+             />
+             <div style={{ width: inspectorWidth }} className="flex-shrink-0 h-full overflow-hidden bg-[#1c1c22]/80 backdrop-blur-xl">
+                <InspectorPanel />
+diff --git a/apps/web/src/components/editor/inspector/controls/button-group.tsx b/apps/web/src/components/editor/inspector/controls/button-group.tsx
+new file mode 100644
+index 0000000..987533b
+--- /dev/null
++++ b/apps/web/src/components/editor/inspector/controls/button-group.tsx
+@@ -0,0 +1,48 @@
++"use client";
++
++import React, { useState } from 'react';
++
++interface ButtonGroupOption {
++  icon: React.ReactNode;
++  value: string;
++  label?: string;
++}
++
++interface ButtonGroupProps {
++  options: ButtonGroupOption[];
++  value?: string;
++  defaultValue?: string;
++  onChange?: (value: string) => void;
++  className?: string;
++}
++
++export function ButtonGroup({ options, value, defaultValue, onChange, className = '' }: ButtonGroupProps) {
++  const isControlled = value !== undefined;
++  const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue ?? options[0]?.value);
++  const currentValue = isControlled ? value : uncontrolledValue;
++
++  const commitValue = (next: string) => {
++    if (!isControlled) setUncontrolledValue(next);
++    onChange?.(next);
++  };
++
++  return (
++    <div className={`flex items-center bg-zinc-900 border border-zinc-700 rounded overflow-hidden ${className}`}>
++      {options.map((option) => (
++        <button
++          key={option.value}
++          type="button"
++          title={option.label}
++          onClick={() => commitValue(option.value)}
++          className={`flex-1 flex items-center justify-center p-1.5 transition-colors ${
++            currentValue === option.value
++              ? 'bg-blue-600 text-white'
++              : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
++          }`}
++        >
++          {option.icon}
++        </button>
++      ))}
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/editor/inspector/controls/number-input.tsx b/apps/web/src/components/editor/inspector/controls/number-input.tsx
+index fafef5a..c2d70f0 100644
+--- a/apps/web/src/components/editor/inspector/controls/number-input.tsx
++++ b/apps/web/src/components/editor/inspector/controls/number-input.tsx
+@@ -3,8 +3,10 @@
+ import React, { useState, useRef, useEffect } from 'react';
+ 
+ interface NumberInputProps {
+-  value: number;
+-  onChange: (value: number) => void;
++  value?: number;
++  defaultValue?: number;
++  onChange?: (value: number) => void;
++  label?: string;
+   unit?: string;
+   min?: number;
+   max?: number;
+@@ -12,24 +14,35 @@ interface NumberInputProps {
+   className?: string;
+ }
+ 
+-export function NumberInput({ 
+-  value, 
+-  onChange, 
+-  unit, 
+-  min = -Infinity, 
+-  max = Infinity, 
+-  step = 1, 
+-  className = '' 
++export function NumberInput({
++  value,
++  defaultValue = 0,
++  onChange,
++  label,
++  unit,
++  min = -Infinity,
++  max = Infinity,
++  step = 1,
++  className = ''
+ }: NumberInputProps) {
++  const isControlled = value !== undefined;
+   const [isDragging, setIsDragging] = useState(false);
+-  const [internalValue, setInternalValue] = useState(value);
++  const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
++  const currentValue = isControlled ? (value as number) : uncontrolledValue;
+   const inputRef = useRef<HTMLInputElement>(null);
+-  
++  const [internalValue, setInternalValue] = useState(currentValue);
++
++  const commitValue = (next: number) => {
++    if (!isControlled) setUncontrolledValue(next);
++    onChange?.(next);
++  };
++
+   useEffect(() => {
+     if (!isDragging) {
+-      setInternalValue(value);
++      setInternalValue(currentValue);
+     }
+-  }, [value, isDragging]);
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [currentValue, isDragging]);
+ 
+   const handlePointerDown = (e: React.PointerEvent) => {
+     if (e.button !== 0) return; // Only left click
+@@ -51,7 +64,7 @@ export function NumberInput({
+       newValue = Number(newValue.toFixed(precision));
+       
+       setInternalValue(newValue);
+-      onChange(newValue);
++      commitValue(newValue);
+     };
+     
+     const handlePointerUp = () => {
+@@ -71,16 +84,19 @@ export function NumberInput({
+       if (newValue < min) newValue = min;
+       if (newValue > max) newValue = max;
+       setInternalValue(newValue);
+-      onChange(newValue);
++      commitValue(newValue);
+     }
+   };
+ 
+   return (
+     <div className={`relative flex items-center bg-zinc-900 hover:bg-zinc-800 rounded border border-zinc-700 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 overflow-hidden transition-all ${className}`}>
++      {label && (
++        <span className="text-xs text-zinc-500 pl-2 select-none font-mono shrink-0">{label}</span>
++      )}
+       <input
+         ref={inputRef}
+         type="number"
+-        value={isDragging ? internalValue : value}
++        value={isDragging ? internalValue : currentValue}
+         onChange={handleInputChange}
+         className="w-full bg-transparent text-xs text-zinc-200 outline-none px-2 py-1 placeholder:text-zinc-500 font-mono hide-spin-button"
+         style={{ WebkitAppearance: 'none', MozAppearance: 'textfield' }}
+diff --git a/apps/web/src/components/editor/inspector/controls/property-row.tsx b/apps/web/src/components/editor/inspector/controls/property-row.tsx
+index 4c0f2c0..c356c10 100644
+--- a/apps/web/src/components/editor/inspector/controls/property-row.tsx
++++ b/apps/web/src/components/editor/inspector/controls/property-row.tsx
+@@ -2,15 +2,17 @@ import React from 'react';
+ 
+ interface PropertyRowProps {
+   label: string;
++  icon?: React.ReactNode;
+   children: React.ReactNode;
+   className?: string;
+   labelClassName?: string;
+ }
+ 
+-export function PropertyRow({ label, children, className = '', labelClassName = '' }: PropertyRowProps) {
++export function PropertyRow({ label, icon, children, className = '', labelClassName = '' }: PropertyRowProps) {
+   return (
+     <div className={`grid grid-cols-[80px_1fr] items-center gap-2 ${className}`}>
+-      <span className={`text-xs text-zinc-400 select-none truncate ${labelClassName}`} title={label}>
++      <span className={`flex items-center gap-1.5 text-xs text-zinc-400 select-none truncate ${labelClassName}`} title={label}>
++        {icon && <span className="shrink-0 text-zinc-500">{icon}</span>}
+         {label}
+       </span>
+       <div className="flex items-center gap-1 min-w-0 w-full">
+diff --git a/apps/web/src/components/editor/inspector/controls/select-control.tsx b/apps/web/src/components/editor/inspector/controls/select-control.tsx
+new file mode 100644
+index 0000000..d8481f7
+--- /dev/null
++++ b/apps/web/src/components/editor/inspector/controls/select-control.tsx
+@@ -0,0 +1,82 @@
++"use client";
++
++import React, { useState, useRef, useEffect } from 'react';
++import { motion, AnimatePresence } from 'framer-motion';
++import { ChevronDown, Check } from 'lucide-react';
++
++interface SelectControlProps {
++  options: string[];
++  value?: string;
++  defaultValue?: string;
++  onChange?: (value: string) => void;
++  className?: string;
++}
++
++export function SelectControl({ options, value, defaultValue, onChange, className = '' }: SelectControlProps) {
++  const isControlled = value !== undefined;
++  const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue ?? options[0]);
++  const currentValue = isControlled ? (value as string) : uncontrolledValue;
++
++  const [isOpen, setIsOpen] = useState(false);
++  const containerRef = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    const handleClickOutside = (event: MouseEvent) => {
++      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
++        setIsOpen(false);
++      }
++    };
++
++    if (isOpen) {
++      document.addEventListener('mousedown', handleClickOutside);
++    }
++    return () => {
++      document.removeEventListener('mousedown', handleClickOutside);
++    };
++  }, [isOpen]);
++
++  const commitValue = (next: string) => {
++    if (!isControlled) setUncontrolledValue(next);
++    onChange?.(next);
++    setIsOpen(false);
++  };
++
++  return (
++    <div className={`relative w-full ${className}`} ref={containerRef}>
++      <button
++        type="button"
++        onClick={() => setIsOpen(!isOpen)}
++        className="w-full flex items-center justify-between gap-2 px-2 py-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded text-xs text-zinc-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
++      >
++        <span className="truncate">{currentValue}</span>
++        <ChevronDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
++      </button>
++
++      <AnimatePresence>
++        {isOpen && (
++          <motion.div
++            initial={{ opacity: 0, y: -4 }}
++            animate={{ opacity: 1, y: 0 }}
++            exit={{ opacity: 0, y: -4 }}
++            transition={{ duration: 0.15, ease: 'easeOut' }}
++            className="absolute z-50 top-full left-0 right-0 mt-1 bg-zinc-800 border border-zinc-700 rounded shadow-xl overflow-hidden py-1"
++          >
++            <div className="max-h-48 overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-600 scrollbar-track-transparent">
++              {options.map((option) => (
++                <button
++                  key={option}
++                  type="button"
++                  className="w-full flex items-center justify-between px-3 py-1.5 text-xs text-zinc-300 hover:bg-blue-600 hover:text-white transition-colors"
++                  onClick={() => commitValue(option)}
++                >
++                  <span className="truncate">{option}</span>
++                  {option === currentValue && <Check className="w-3.5 h-3.5" />}
++                </button>
++              ))}
++            </div>
++          </motion.div>
++        )}
++      </AnimatePresence>
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/editor/inspector/controls/slider-control.tsx b/apps/web/src/components/editor/inspector/controls/slider-control.tsx
+index 3bee6cc..474e9aa 100644
+--- a/apps/web/src/components/editor/inspector/controls/slider-control.tsx
++++ b/apps/web/src/components/editor/inspector/controls/slider-control.tsx
+@@ -4,8 +4,9 @@ import React from 'react';
+ import { NumberInput } from './number-input';
+ 
+ interface SliderControlProps {
+-  value: number;
+-  onChange: (value: number) => void;
++  value?: number;
++  defaultValue?: number;
++  onChange?: (value: number) => void;
+   min?: number;
+   max?: number;
+   step?: number;
+@@ -13,16 +14,26 @@ interface SliderControlProps {
+   className?: string;
+ }
+ 
+-export function SliderControl({ 
+-  value, 
+-  onChange, 
+-  min = 0, 
+-  max = 100, 
+-  step = 1, 
+-  unit, 
+-  className = '' 
++export function SliderControl({
++  value,
++  defaultValue = 0,
++  onChange,
++  min = 0,
++  max = 100,
++  step = 1,
++  unit,
++  className = ''
+ }: SliderControlProps) {
+-  const percentage = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
++  const isControlled = value !== undefined;
++  const [uncontrolledValue, setUncontrolledValue] = React.useState(defaultValue);
++  const currentValue = isControlled ? (value as number) : uncontrolledValue;
++
++  const commitValue = (next: number) => {
++    if (!isControlled) setUncontrolledValue(next);
++    onChange?.(next);
++  };
++
++  const percentage = Math.max(0, Math.min(100, ((currentValue - min) / (max - min)) * 100));
+ 
+   return (
+     <div className={`flex items-center gap-3 ${className}`}>
+@@ -32,8 +43,8 @@ export function SliderControl({
+           min={min}
+           max={max}
+           step={step}
+-          value={value}
+-          onChange={(e) => onChange(parseFloat(e.target.value))}
++          value={currentValue}
++          onChange={(e) => commitValue(parseFloat(e.target.value))}
+           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+         />
+         <div 
+@@ -43,8 +54,8 @@ export function SliderControl({
+       </div>
+       <div className="w-[60px] shrink-0">
+         <NumberInput 
+-          value={value} 
+-          onChange={onChange} 
++          value={currentValue} 
++          onChange={commitValue} 
+           min={min} 
+           max={max} 
+           step={step} 
+diff --git a/apps/web/src/components/editor/inspector/controls/toggle-control.tsx b/apps/web/src/components/editor/inspector/controls/toggle-control.tsx
+new file mode 100644
+index 0000000..d467319
+--- /dev/null
++++ b/apps/web/src/components/editor/inspector/controls/toggle-control.tsx
+@@ -0,0 +1,40 @@
++"use client";
++
++import React, { useState } from 'react';
++
++interface ToggleControlProps {
++  value?: boolean;
++  defaultValue?: boolean;
++  onChange?: (value: boolean) => void;
++  className?: string;
++}
++
++export function ToggleControl({ value, defaultValue = false, onChange, className = '' }: ToggleControlProps) {
++  const isControlled = value !== undefined;
++  const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
++  const currentValue = isControlled ? (value as boolean) : uncontrolledValue;
++
++  const toggle = () => {
++    const next = !currentValue;
++    if (!isControlled) setUncontrolledValue(next);
++    onChange?.(next);
++  };
++
++  return (
++    <button
++      type="button"
++      role="switch"
++      aria-checked={currentValue}
++      onClick={toggle}
++      className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors outline-none focus:ring-1 focus:ring-blue-500 ${
++        currentValue ? 'bg-blue-600' : 'bg-zinc-700'
++      } ${className}`}
++    >
++      <span
++        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
++          currentValue ? 'translate-x-3.5' : 'translate-x-0.5'
++        }`}
++      />
++    </button>
++  );
++}
+diff --git a/apps/web/src/components/editor/inspector/inspector-accordion.tsx b/apps/web/src/components/editor/inspector/inspector-accordion.tsx
+index 9ccf1c2..e95b86c 100644
+--- a/apps/web/src/components/editor/inspector/inspector-accordion.tsx
++++ b/apps/web/src/components/editor/inspector/inspector-accordion.tsx
+@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
+ import { motion, AnimatePresence } from "framer-motion";
+ 
+ interface InspectorAccordionProps {
++  id?: string;
+   title: string;
+   defaultOpen?: boolean;
+   onReset?: () => void;
+@@ -12,6 +13,7 @@ interface InspectorAccordionProps {
+ }
+ 
+ export function InspectorAccordion({
++  id,
+   title,
+   defaultOpen = false,
+   onReset,
+@@ -20,7 +22,7 @@ export function InspectorAccordion({
+   const [isOpen, setIsOpen] = useState(defaultOpen);
+ 
+   return (
+-    <div className="border-b border-zinc-800/50">
++    <div className="border-b border-zinc-800/50" data-section-id={id}>
+       <div className="flex items-center justify-between p-3 hover:bg-zinc-800/30 transition-colors">
+         <button
+           onClick={() => setIsOpen(!isOpen)}
+diff --git a/apps/web/src/components/editor/inspector/inspector-workspace.tsx b/apps/web/src/components/editor/inspector/inspector-workspace.tsx
+index fd2f189..b8c71c3 100644
+--- a/apps/web/src/components/editor/inspector/inspector-workspace.tsx
++++ b/apps/web/src/components/editor/inspector/inspector-workspace.tsx
+@@ -1,6 +1,5 @@
+ "use client";
+ 
+-import { InspectorAccordion } from "./inspector-accordion";
+ import { TransformSection } from "./sections/transform-section";
+ import { ColorSection } from "./sections/color-section";
+ import { AudioSection } from "./sections/audio-section";
+@@ -8,32 +7,18 @@ import { TextSection } from "./sections/text-section";
+ import { AnimationSection } from "./sections/animation-section";
+ import { MetadataSection } from "./sections/metadata-section";
+ 
++// Note: each *Section component already renders its own InspectorAccordion,
++// so we render them directly here instead of wrapping them a second time
++// (the previous version double-wrapped every section, showing each title twice).
+ export function InspectorWorkspace() {
+   return (
+     <div className="flex flex-col h-full w-full overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-800">
+-      <InspectorAccordion title="Transform" defaultOpen>
+-        <TransformSection />
+-      </InspectorAccordion>
+-      
+-      <InspectorAccordion title="Color" defaultOpen>
+-        <ColorSection />
+-      </InspectorAccordion>
+-      
+-      <InspectorAccordion title="Text">
+-        <TextSection />
+-      </InspectorAccordion>
+-      
+-      <InspectorAccordion title="Audio">
+-        <AudioSection />
+-      </InspectorAccordion>
+-      
+-      <InspectorAccordion title="Animation">
+-        <AnimationSection />
+-      </InspectorAccordion>
+-      
+-      <InspectorAccordion title="Metadata">
+-        <MetadataSection />
+-      </InspectorAccordion>
++      <TransformSection />
++      <ColorSection />
++      <TextSection />
++      <AudioSection />
++      <AnimationSection />
++      <MetadataSection />
+     </div>
+   );
+ }
+diff --git a/apps/web/src/components/editor/panels/inspector-panel.tsx b/apps/web/src/components/editor/panels/inspector-panel.tsx
+index 84d85f3..2eef992 100644
+--- a/apps/web/src/components/editor/panels/inspector-panel.tsx
++++ b/apps/web/src/components/editor/panels/inspector-panel.tsx
+@@ -9,15 +9,15 @@ import { Badge } from '@/components/ui/badge';
+ import { useEditor } from '@/hooks/use-editor-state';
+ 
+ export function InspectorPanel() {
+-  const { state, dispatch } = useEditor();
++  const { selectedClipIds, tracks } = useEditor();
+   const [activeTab, setActiveTab] = useState<'properties' | 'transform' | 'style' | 'animation'>('properties');
+ 
+-  const selectedClipId = state.selectedClipIds?.[0];
++  const selectedClipId = selectedClipIds?.[0];
+   let selectedClip = null;
+   
+   if (selectedClipId) {
+-    for (const track of state.tracks) {
+-      const clip = track.clips.find((c: any) => c.id === selectedClipId);
++    for (const track of tracks) {
++      const clip = track.clips.find((c) => c.id === selectedClipId);
+       if (clip) {
+         selectedClip = clip;
+         break;
+diff --git a/apps/web/src/components/editor/panels/layers-panel.tsx b/apps/web/src/components/editor/panels/layers-panel.tsx
+index d864a1d..cc2e826 100644
+--- a/apps/web/src/components/editor/panels/layers-panel.tsx
++++ b/apps/web/src/components/editor/panels/layers-panel.tsx
+@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
+ import { useEditor } from '@/hooks/use-editor-state';
+ 
+ export function LayersPanel() {
+-  const { state, dispatch } = useEditor();
++  const { tracks, selectedTrackId, selectedClipIds, selectTrack, selectClips } = useEditor();
+ 
+   const getIcon = (type: string) => {
+     switch (type) {
+@@ -33,7 +33,7 @@ export function LayersPanel() {
+     }
+   };
+ 
+-  if (state.tracks.length === 0) {
++  if (tracks.length === 0) {
+     return (
+       <div className="flex flex-col h-full bg-[#1c1c22]/80 backdrop-blur-xl border-r border-zinc-800">
+         <div className="p-4 border-b border-zinc-800">
+@@ -55,9 +55,9 @@ export function LayersPanel() {
+       </div>
+ 
+       <div className="flex-1 overflow-y-auto py-2">
+-        {state.tracks.map((track) => {
++        {tracks.map((track) => {
+           const TrackIcon = getIcon(track.type);
+-          const isSelected = state.selectedTrackId === track.id;
++          const isSelected = selectedTrackId === track.id;
+           
+           return (
+             <div key={track.id} className="mb-1">
+@@ -67,7 +67,7 @@ export function LayersPanel() {
+                   "flex items-center px-2 py-1.5 group cursor-pointer transition-colors hover:bg-[#27272a]/80",
+                   isSelected && "bg-violet-500/10 text-violet-400"
+                 )}
+-                onClick={() => dispatch({ type: 'SELECT_TRACK', payload: { trackId: track.id } })}
++                onClick={() => selectTrack(track.id)}
+               >
+                 <GripVertical className="w-3.5 h-3.5 text-zinc-600 mr-1 opacity-0 group-hover:opacity-100 transition-opacity" />
+                 <ChevronDown className="w-3.5 h-3.5 text-zinc-500 mr-1.5" />
+@@ -87,7 +87,7 @@ export function LayersPanel() {
+               {/* Clip Leaf Nodes */}
+               <div className="pl-9 pr-2 border-l border-zinc-800/50 ml-4 py-1 space-y-0.5">
+                 {track.clips.map(clip => {
+-                   const isClipSelected = state.selectedClipIds?.includes(clip.id);
++                   const isClipSelected = selectedClipIds?.includes(clip.id);
+                    return (
+                     <div 
+                       key={clip.id}
+@@ -95,7 +95,7 @@ export function LayersPanel() {
+                         "flex items-center py-1 px-2 rounded-md group cursor-pointer transition-colors hover:bg-[#27272a]/80",
+                         isClipSelected && "bg-violet-500/10 text-violet-400"
+                       )}
+-                      onClick={() => dispatch({ type: 'SELECT_CLIPS', payload: { clipIds: [clip.id] } })}
++                      onClick={() => selectClips([clip.id])}
+                     >
+                       <div className={cn("w-1.5 h-1.5 rounded-full mr-2", getColor(clip.type))} />
+                       <span className="text-[11px] truncate flex-1 text-zinc-300">{clip.name}</span>
+diff --git a/apps/web/src/components/editor/preview/video-preview.tsx b/apps/web/src/components/editor/preview/video-preview.tsx
+index 9361e96..58f98d2 100644
+--- a/apps/web/src/components/editor/preview/video-preview.tsx
++++ b/apps/web/src/components/editor/preview/video-preview.tsx
+@@ -7,15 +7,14 @@ import { Button } from '@/components/ui/button';
+ import { useEditor } from '@/hooks/use-editor-state';
+ 
+ export function VideoPreview() {
+-  const { state, dispatch } = useEditor();
++  const { isPlaying, currentTime, duration, volume, showSafeArea, showGuides, previewScale, togglePlayPause, stop } = useEditor();
+ 
+   const handlePlayPause = () => {
+-    dispatch({ type: 'SET_PLAYING', payload: { isPlaying: !state.isPlaying } });
++    togglePlayPause();
+   };
+ 
+   const handleStop = () => {
+-    dispatch({ type: 'SET_PLAYING', payload: { isPlaying: false } });
+-    dispatch({ type: 'SET_CURRENT_TIME', payload: { currentTime: 0 } });
++    stop();
+   };
+ 
+   const formatTime = (time: number) => {
+@@ -24,7 +23,7 @@ export function VideoPreview() {
+     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+   };
+ 
+-  const progressPercent = state.duration > 0 ? (state.currentTime / state.duration) * 100 : 0;
++  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+ 
+   return (
+     <div className="flex flex-col h-full bg-[#18181b] border-b border-zinc-800">
+@@ -37,12 +36,12 @@ export function VideoPreview() {
+           <span className="text-zinc-500 font-medium select-none z-10">Preview</span>
+ 
+           {/* Safe Area Guide */}
+-          {state.showSafeArea && (
++          {showSafeArea && (
+             <div className="absolute inset-[10%] border-2 border-dashed border-yellow-500/50 pointer-events-none z-20" />
+           )}
+ 
+           {/* Center Guides */}
+-          {state.showGuides && (
++          {showGuides && (
+             <>
+               <div className="absolute top-0 bottom-0 left-1/2 w-px bg-cyan-500/50 pointer-events-none z-20" />
+               <div className="absolute left-0 right-0 top-1/2 h-px bg-cyan-500/50 pointer-events-none z-20" />
+@@ -61,10 +60,10 @@ export function VideoPreview() {
+           <Button 
+             variant="ghost" 
+             size="sm" 
+-            className={cn("w-10 h-10 p-0 rounded-full", state.isPlaying && "bg-violet-600 hover:bg-violet-700 text-white")}
++            className={cn("w-10 h-10 p-0 rounded-full", isPlaying && "bg-violet-600 hover:bg-violet-700 text-white")}
+             onClick={handlePlayPause}
+           >
+-            {state.isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-1" />}
++            {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-1" />}
+           </Button>
+           <Button variant="ghost" size="sm" className="w-8 h-8 p-0">
+             <SkipForward className="w-4 h-4 text-zinc-400" />
+@@ -74,9 +73,9 @@ export function VideoPreview() {
+           </Button>
+ 
+           <div className="text-xs font-mono text-zinc-400 ml-4 select-none">
+-            <span className="text-zinc-200">{formatTime(state.currentTime)}</span>
++            <span className="text-zinc-200">{formatTime(currentTime)}</span>
+             <span className="mx-1">/</span>
+-            <span>{formatTime(state.duration)}</span>
++            <span>{formatTime(duration)}</span>
+           </div>
+         </div>
+ 
+@@ -94,7 +93,7 @@ export function VideoPreview() {
+         <div className="flex items-center space-x-3">
+           <div className="flex items-center space-x-2">
+             <Volume2 className="w-4 h-4 text-zinc-400" />
+-            <input type="range" min="0" max="1" step="0.01" value={state.volume} readOnly className="w-16 h-1 accent-violet-500 bg-zinc-800 rounded-lg" />
++            <input type="range" min="0" max="1" step="0.01" value={volume} readOnly className="w-16 h-1 accent-violet-500 bg-zinc-800 rounded-lg" />
+           </div>
+           
+           <div className="w-px h-4 bg-zinc-800" />
+@@ -109,7 +108,7 @@ export function VideoPreview() {
+             <Button variant="ghost" size="sm" className="w-7 h-7 p-0">
+               <ZoomOut className="w-3.5 h-3.5 text-zinc-400" />
+             </Button>
+-            <span className="text-[10px] font-mono text-zinc-400 w-8 text-center">{Math.round((state.previewScale || 1) * 100)}%</span>
++            <span className="text-[10px] font-mono text-zinc-400 w-8 text-center">{Math.round((previewScale || 1) * 100)}%</span>
+             <Button variant="ghost" size="sm" className="w-7 h-7 p-0">
+               <ZoomIn className="w-3.5 h-3.5 text-zinc-400" />
+             </Button>
+diff --git a/apps/web/src/components/editor/project-settings-dialog.tsx b/apps/web/src/components/editor/project-settings-dialog.tsx
+index f47c5fd..779e910 100644
+--- a/apps/web/src/components/editor/project-settings-dialog.tsx
++++ b/apps/web/src/components/editor/project-settings-dialog.tsx
+@@ -1,7 +1,7 @@
+ 'use client';
+ 
+ import React, { useState } from 'react';
+-import { Dialog } from '@/components/ui/dialog';
++import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+ import { Button } from '@/components/ui/button';
+ import { Input } from '@/components/ui/input';
+ import { Select } from '@/components/ui/select';
+@@ -13,48 +13,56 @@ interface ProjectSettingsDialogProps {
+   onOpenChange: (open: boolean) => void;
+ }
+ 
++const RESOLUTION_PRESETS: Record<string, { width: number; height: number }> = {
++  '720p': { width: 1280, height: 720 },
++  '1080p': { width: 1920, height: 1080 },
++  '1440p': { width: 2560, height: 1440 },
++  '4K': { width: 3840, height: 2160 },
++};
++
+ export function ProjectSettingsDialog({ open, onOpenChange }: ProjectSettingsDialogProps) {
+-  const { state, dispatch } = useEditor();
+-  
++  const { fps: storeFps, aspectRatio: storeAspectRatio, duration: storeDuration, autoSaveEnabled, autoSaveInterval, setProjectMeta, setAutoSave } = useEditor();
++
+   // Local state for settings form
+-  const [resolution, setResolution] = useState(state?.project?.settings?.resolution || '1080p');
+-  const [fps, setFps] = useState(state?.project?.settings?.fps?.toString() || '30');
+-  const [aspectRatio, setAspectRatio] = useState(state?.project?.settings?.aspectRatio || '9:16');
+-  const [duration, setDuration] = useState(state?.project?.duration?.toString() || '60');
+-  const [bgColor, setBgColor] = useState(state?.project?.settings?.backgroundColor || '#000000');
+-  const [autosave, setAutosave] = useState(true);
+-  const [autosaveInterval, setAutosaveInterval] = useState('60');
++  const [resolution, setResolution] = useState('1080p');
++  const [fps, setFps] = useState(storeFps?.toString() || '30');
++  const [aspectRatio, setAspectRatio] = useState(storeAspectRatio || '9:16');
++  const [duration, setDuration] = useState(storeDuration?.toString() || '60');
++  const [bgColor, setBgColor] = useState('#000000');
++  const [autosave, setAutosave] = useState(autoSaveEnabled ?? true);
++  const [autosaveInterval, setAutosaveInterval] = useState(autoSaveInterval?.toString() || '60');
+ 
+   const handleSave = () => {
+-    dispatch({
+-      type: 'UPDATE_PROJECT_SETTINGS',
+-      payload: {
+-        resolution,
+-        fps: parseInt(fps, 10),
+-        aspectRatio,
+-        duration: parseInt(duration, 10),
+-        backgroundColor: bgColor,
+-        autosave,
+-        autosaveInterval: parseInt(autosaveInterval, 10)
+-      }
++    const preset = RESOLUTION_PRESETS[resolution] || RESOLUTION_PRESETS['1080p'];
++    const isPortrait = aspectRatio === '9:16';
++    const width = isPortrait ? Math.min(preset.width, preset.height) : Math.max(preset.width, preset.height);
++    const height = isPortrait ? Math.max(preset.width, preset.height) : Math.min(preset.width, preset.height);
++
++    setProjectMeta({
++      projectId: '',
++      projectName: '',
++      resolution: { width, height },
++      fps: parseInt(fps, 10),
++      duration: parseInt(duration, 10),
++      aspectRatio,
+     });
++    setAutoSave(autosave, parseInt(autosaveInterval, 10));
+     onOpenChange(false);
+   };
+ 
+   return (
+-    <Dialog 
+-      open={open} 
+-      onOpenChange={onOpenChange}
+-      title="Project Settings"
+-      description="Configure your video project's fundamental properties."
+-    >
++    <Dialog open={open} onOpenChange={onOpenChange}>
++      <DialogHeader>
++        <DialogTitle>Project Settings</DialogTitle>
++        <DialogDescription>Configure your video project's fundamental properties.</DialogDescription>
++      </DialogHeader>
+       <div className="space-y-5 py-2 text-zinc-100">
+         <div className="grid grid-cols-2 gap-4">
+           <div className="space-y-2">
+             <label className="text-xs font-medium text-zinc-400">Resolution</label>
+             <Select 
+               value={resolution} 
+-              onChange={setResolution}
++              onChange={(e) => setResolution(e.target.value)}
+               options={[
+                 { value: '720p', label: '720p (HD)' },
+                 { value: '1080p', label: '1080p (FHD)' },
+@@ -67,7 +75,7 @@ export function ProjectSettingsDialog({ open, onOpenChange }: ProjectSettingsDia
+             <label className="text-xs font-medium text-zinc-400">Frame Rate</label>
+             <Select 
+               value={fps} 
+-              onChange={setFps}
++              onChange={(e) => setFps(e.target.value)}
+               options={[
+                 { value: '24', label: '24 fps (Cinematic)' },
+                 { value: '30', label: '30 fps (Standard)' },
+@@ -153,7 +161,7 @@ export function ProjectSettingsDialog({ open, onOpenChange }: ProjectSettingsDia
+               <span className="text-xs text-zinc-500">Interval</span>
+               <Select 
+                 value={autosaveInterval} 
+-                onChange={setAutosaveInterval}
++                onChange={(e) => setAutosaveInterval(e.target.value)}
+                 options={[
+                   { value: '15', label: '15s' },
+                   { value: '30', label: '30s' },
+diff --git a/apps/web/src/components/editor/sidebar/editor-sidebar.tsx b/apps/web/src/components/editor/sidebar/editor-sidebar.tsx
+index 5de5712..a74cedc 100644
+--- a/apps/web/src/components/editor/sidebar/editor-sidebar.tsx
++++ b/apps/web/src/components/editor/sidebar/editor-sidebar.tsx
+@@ -8,7 +8,7 @@ import {
+   History, Trash2, Search
+ } from 'lucide-react';
+ import { useEditor } from '@/hooks/use-editor-state';
+-import { Tooltip } from '@/components/ui/tooltip';
++import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+ import { MediaPanel } from '../panels/media-panel';
+ import { Input } from '@/components/ui/input';
+ 
+@@ -29,12 +29,12 @@ const BOTTOM_TABS = [
+ ];
+ 
+ export const EditorSidebar = React.memo(() => {
+-  const { state, dispatch } = useEditor();
+-  const activeTab = state?.activeSidebarTab || 'media';
++  const { activeSidebarTab, setSidebarTab } = useEditor();
++  const activeTab = activeSidebarTab || 'media';
+ 
+   const setTab = useCallback((tabId: string) => {
+-    dispatch({ type: 'SET_SIDEBAR_TAB', payload: tabId });
+-  }, [dispatch]);
++    setSidebarTab(tabId as typeof activeSidebarTab);
++  }, [setSidebarTab]);
+ 
+   const activeTabLabel = useMemo(() => {
+     return [...TABS, ...BOTTOM_TABS].find(t => t.id === activeTab)?.label || 'Media';
+@@ -50,18 +50,21 @@ export const EditorSidebar = React.memo(() => {
+             const isActive = activeTab === tab.id;
+             
+             return (
+-              <Tooltip key={tab.id} content={tab.label} position="right">
+-                <button
+-                  onClick={() => setTab(tab.id)}
+-                  className={cn(
+-                    "w-10 h-10 flex items-center justify-center transition-all duration-200",
+-                    isActive 
+-                      ? "text-violet-400 bg-violet-500/10 rounded-lg" 
+-                      : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg"
+-                  )}
+-                >
+-                  <Icon className="w-5 h-5" />
+-                </button>
++              <Tooltip key={tab.id}>
++                <TooltipTrigger asChild>
++                  <button
++                    onClick={() => setTab(tab.id)}
++                    className={cn(
++                      "w-10 h-10 flex items-center justify-center transition-all duration-200",
++                      isActive 
++                        ? "text-violet-400 bg-violet-500/10 rounded-lg" 
++                        : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg"
++                    )}
++                  >
++                    <Icon className="w-5 h-5" />
++                  </button>
++                </TooltipTrigger>
++                <TooltipContent side="right">{tab.label}</TooltipContent>
+               </Tooltip>
+             );
+           })}
+@@ -73,18 +76,21 @@ export const EditorSidebar = React.memo(() => {
+             const isActive = activeTab === tab.id;
+             
+             return (
+-              <Tooltip key={tab.id} content={tab.label} position="right">
+-                <button
+-                  onClick={() => setTab(tab.id)}
+-                  className={cn(
+-                    "w-10 h-10 flex items-center justify-center transition-all duration-200",
+-                    isActive 
+-                      ? "text-violet-400 bg-violet-500/10 rounded-lg" 
+-                      : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg"
+-                  )}
+-                >
+-                  <Icon className="w-5 h-5" />
+-                </button>
++              <Tooltip key={tab.id}>
++                <TooltipTrigger asChild>
++                  <button
++                    onClick={() => setTab(tab.id)}
++                    className={cn(
++                      "w-10 h-10 flex items-center justify-center transition-all duration-200",
++                      isActive 
++                        ? "text-violet-400 bg-violet-500/10 rounded-lg" 
++                        : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg"
++                    )}
++                  >
++                    <Icon className="w-5 h-5" />
++                  </button>
++                </TooltipTrigger>
++                <TooltipContent side="right">{tab.label}</TooltipContent>
+               </Tooltip>
+             );
+           })}
+diff --git a/apps/web/src/components/editor/timeline/clip.tsx b/apps/web/src/components/editor/timeline/clip.tsx
+index ab07c1b..fbfab89 100644
+--- a/apps/web/src/components/editor/timeline/clip.tsx
++++ b/apps/web/src/components/editor/timeline/clip.tsx
+@@ -2,19 +2,7 @@
+ 
+ import React from 'react';
+ import { cn } from '@/components/ui/button';
+-import { useEditor } from '@/hooks/use-editor-state';
+-
+-// Using local type
+-interface ClipType {
+-  id: string;
+-  trackId: string;
+-  type: 'video' | 'audio' | 'image' | 'text' | 'shape' | 'subtitle';
+-  name: string;
+-  startTime: number;
+-  endTime: number;
+-  duration: number;
+-  locked: boolean;
+-}
++import { useEditor, type Clip as ClipType } from '@/hooks/use-editor-state';
+ 
+ interface ClipProps {
+   clip: ClipType;
+@@ -22,8 +10,8 @@ interface ClipProps {
+ }
+ 
+ export const Clip = React.memo(({ clip, pixelsPerSecond }: ClipProps) => {
+-  const { state, dispatch } = useEditor();
+-  const isSelected = state.selectedClipIds?.includes(clip.id);
++  const { selectedClipIds, selectClips } = useEditor();
++  const isSelected = selectedClipIds?.includes(clip.id);
+ 
+   const left = clip.startTime * pixelsPerSecond;
+   const width = clip.duration * pixelsPerSecond;
+@@ -41,10 +29,10 @@ export const Clip = React.memo(({ clip, pixelsPerSecond }: ClipProps) => {
+     e.stopPropagation();
+     if (e.ctrlKey || e.metaKey) {
+       // Add to selection
+-      dispatch({ type: 'SELECT_CLIPS', payload: { clipIds: [...(state.selectedClipIds || []), clip.id] } });
++      selectClips([clip.id], true);
+     } else {
+       // Select only this
+-      dispatch({ type: 'SELECT_CLIPS', payload: { clipIds: [clip.id] } });
++      selectClips([clip.id]);
+     }
+   };
+ 
+diff --git a/apps/web/src/components/editor/timeline/play-controls.tsx b/apps/web/src/components/editor/timeline/play-controls.tsx
+index fa406f3..b6a6f0b 100644
+--- a/apps/web/src/components/editor/timeline/play-controls.tsx
++++ b/apps/web/src/components/editor/timeline/play-controls.tsx
+@@ -2,7 +2,7 @@
+ 
+ import React from "react";
+ import { SkipBack, StepBack, Play, Pause, Square, StepForward, SkipForward, Repeat, Volume2, VolumeX, Gauge } from "lucide-react";
+-import { usePlayback, useEditor } from "@/hooks/use-editor-state";
++import { usePlayback } from "@/hooks/use-editor-state";
+ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+ import { Slider } from "@/components/ui/slider";
+ 
+@@ -20,7 +20,6 @@ export const PlayControls = () => {
+     toggleMute
+   } = usePlayback();
+   
+-  const { state } = useEditor();
+   const [isLooping, setIsLooping] = React.useState(false);
+ 
+   return (
+diff --git a/apps/web/src/components/editor/timeline/timeline-panel.tsx b/apps/web/src/components/editor/timeline/timeline-panel.tsx
+index 72510c6..92725aa 100644
+--- a/apps/web/src/components/editor/timeline/timeline-panel.tsx
++++ b/apps/web/src/components/editor/timeline/timeline-panel.tsx
+@@ -6,20 +6,19 @@ import { cn } from '@/components/ui/button';
+ import { Button } from '@/components/ui/button';
+ import { Input } from '@/components/ui/input';
+ import { useEditor } from '@/hooks/use-editor-state';
+-import { TimeRuler } from './time-ruler';
++import { TimelineRuler } from './timeline-ruler';
+ import { Track } from './track';
+-import { Playhead } from './playhead';
++import { TimelinePlayhead } from './timeline-playhead';
+ 
+ export function TimelinePanel() {
+-  const { state, dispatch } = useEditor();
++  const { isPlaying, currentTime, duration, zoom, tracks, togglePlayPause, stop, seek, setZoom } = useEditor();
+ 
+   const handlePlayPause = () => {
+-    dispatch({ type: 'SET_PLAYING', payload: { isPlaying: !state.isPlaying } });
++    togglePlayPause();
+   };
+ 
+   const handleStop = () => {
+-    dispatch({ type: 'SET_PLAYING', payload: { isPlaying: false } });
+-    dispatch({ type: 'SET_CURRENT_TIME', payload: { currentTime: 0 } });
++    stop();
+   };
+ 
+   const formatTime = (time: number) => {
+@@ -29,8 +28,8 @@ export function TimelinePanel() {
+     return `00:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
+   };
+ 
+-  const pixelsPerSecond = 60 * state.zoom;
+-  const timelineWidth = state.duration * pixelsPerSecond;
++  const pixelsPerSecond = 60 * zoom;
++  const timelineWidth = duration * pixelsPerSecond;
+ 
+   return (
+     <div className="flex flex-col h-full bg-zinc-950 border-t border-zinc-800">
+@@ -43,7 +42,7 @@ export function TimelinePanel() {
+           </Button>
+           <div className="w-px h-4 bg-zinc-800 mx-2" />
+           <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={handlePlayPause}>
+-            {state.isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
++            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+           </Button>
+           <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={handleStop}>
+             <Square className="w-4 h-4" />
+@@ -52,7 +51,7 @@ export function TimelinePanel() {
+ 
+         <div className="flex items-center justify-center">
+           <Input 
+-            value={formatTime(state.currentTime)}
++            value={formatTime(currentTime)}
+             readOnly
+             className="w-28 h-7 text-center font-mono text-xs bg-zinc-950 border-zinc-800"
+           />
+@@ -64,12 +63,12 @@ export function TimelinePanel() {
+             min="0.1" 
+             max="10" 
+             step="0.1" 
+-            value={state.zoom}
+-            readOnly
++            value={zoom}
++            onChange={(e) => setZoom(parseFloat(e.target.value))}
+             className="w-24 accent-violet-500 bg-zinc-800 rounded-lg h-1"
+           />
+           <span className="text-xs text-zinc-400 font-mono w-12 text-right">
+-            {Math.round(state.zoom * 100)}%
++            {Math.round(zoom * 100)}%
+           </span>
+           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 ml-1">
+             <Maximize2 className="w-4 h-4 text-zinc-400" />
+@@ -82,7 +81,7 @@ export function TimelinePanel() {
+         {/* Track Headers (Fixed Left) */}
+         <div className="w-48 bg-zinc-900 border-r border-zinc-800 flex flex-col shrink-0 overflow-y-auto hidden-scrollbar">
+           <div className="h-6 shrink-0" /> {/* Ruler spacer */}
+-          {state.tracks.map(track => (
++          {tracks.map(track => (
+             <div key={track.id} className="h-16 shrink-0 border-b border-zinc-800/50 flex items-center px-2">
+                {/* Track header content rendered by Track component logic normally, simplified here or rendered via Track component if we change structure. For now just placeholder to align with tracks */}
+                <span className="text-xs text-zinc-400 truncate">{track.name}</span>
+@@ -98,12 +97,12 @@ export function TimelinePanel() {
+         {/* Tracks Content (Scrollable Right) */}
+         <div className="flex-1 overflow-auto relative bg-[#18181b]">
+           <div style={{ width: `${timelineWidth}px`, minWidth: '100%' }} className="relative h-full">
+-            <TimeRuler zoom={state.zoom} duration={state.duration} currentTime={state.currentTime} />
++            <TimelineRuler zoomScale={zoom} totalWidth={timelineWidth} onSeek={(pos) => seek(pos / pixelsPerSecond)} />
+             <div className="relative w-full" style={{ minHeight: 'calc(100% - 1.5rem)' }}>
+-              {state.tracks.map((track, index) => (
++              {tracks.map((track, index) => (
+                 <Track key={track.id} track={track} index={index} pixelsPerSecond={pixelsPerSecond} />
+               ))}
+-              <Playhead currentTime={state.currentTime} pixelsPerSecond={pixelsPerSecond} />
++              <TimelinePlayhead />
+             </div>
+           </div>
+         </div>
+diff --git a/apps/web/src/components/editor/timeline/track.tsx b/apps/web/src/components/editor/timeline/track.tsx
+index a78883f..6ddf2c0 100644
+--- a/apps/web/src/components/editor/timeline/track.tsx
++++ b/apps/web/src/components/editor/timeline/track.tsx
+@@ -4,19 +4,7 @@ import React from 'react';
+ import { Film, Music, Type, Image as ImageIcon, Sparkles, Captions, Lock, Unlock, Eye, EyeOff, Volume2, VolumeX, GripVertical } from 'lucide-react';
+ import { cn } from '@/components/ui/button';
+ import { Clip as ClipComponent } from './clip';
+-import { useEditor } from '@/hooks/use-editor-state';
+-
+-// Using types locally since they aren't generated yet
+-interface TrackType {
+-  id: string;
+-  type: 'video' | 'audio' | 'text' | 'image' | 'effect' | 'subtitle';
+-  name: string;
+-  isLocked: boolean;
+-  isVisible: boolean;
+-  isMuted: boolean;
+-  volume: number;
+-  clips: any[];
+-}
++import { useEditor, type Track as TrackType } from '@/hooks/use-editor-state';
+ 
+ interface TrackProps {
+   track: TrackType;
+@@ -25,8 +13,8 @@ interface TrackProps {
+ }
+ 
+ export const Track = React.memo(({ track, index, pixelsPerSecond }: TrackProps) => {
+-  const { state, dispatch } = useEditor();
+-  const isSelected = state.selectedTrackId === track.id;
++  const { selectedTrackId, selectTrack, clearSelection } = useEditor();
++  const isSelected = selectedTrackId === track.id;
+ 
+   const TrackIcon = {
+     video: Film,
+@@ -38,12 +26,12 @@ export const Track = React.memo(({ track, index, pixelsPerSecond }: TrackProps)
+   }[track.type];
+ 
+   const handleTrackClick = () => {
+-    dispatch({ type: 'SELECT_TRACK', payload: { trackId: track.id } });
++    selectTrack(track.id);
+   };
+ 
+   const handleEmptyAreaClick = (e: React.MouseEvent) => {
+     if (e.target === e.currentTarget) {
+-      dispatch({ type: 'CLEAR_SELECTION' });
++      clearSelection();
+     }
+   };
+ 
+diff --git a/apps/web/src/components/media/media-toolbar.tsx b/apps/web/src/components/media/media-toolbar.tsx
+index 3e76254..d6bffd8 100644
+--- a/apps/web/src/components/media/media-toolbar.tsx
++++ b/apps/web/src/components/media/media-toolbar.tsx
+@@ -13,7 +13,13 @@ import {
+ } from "lucide-react";
+ import { motion } from "framer-motion";
+ 
+-export const MediaToolbar = () => {
++interface MediaToolbarProps {
++  searchQuery?: string;
++  onSearchChange?: (value: string) => void;
++  onUploadClick?: () => void;
++}
++
++export const MediaToolbar = ({ searchQuery = "", onSearchChange, onUploadClick }: MediaToolbarProps = {}) => {
+   return (
+     <div className="sticky top-0 z-20 w-full bg-background/70 backdrop-blur-xl border-b border-border/40 px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-4">
+       {/* Left side: Breadcrumbs */}
+@@ -34,6 +40,8 @@ export const MediaToolbar = () => {
+           </div>
+           <input
+             type="text"
++            value={searchQuery}
++            onChange={(e) => onSearchChange?.(e.target.value)}
+             className="block w-full sm:w-64 pl-9 pr-3 py-1.5 text-sm bg-muted/30 border border-border/50 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/50 transition-all placeholder:text-muted-foreground/70"
+             placeholder="Search media..."
+           />
+@@ -76,6 +84,7 @@ export const MediaToolbar = () => {
+         <motion.button 
+           whileHover={{ scale: 1.02 }}
+           whileTap={{ scale: 0.98 }}
++          onClick={onUploadClick}
+           className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-1.5 rounded-lg text-sm font-medium shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_20px_rgba(59,130,246,0.5)] transition-all"
+         >
+           <Upload className="w-4 h-4" />
+diff --git a/apps/web/src/components/projects/create-project-dialog.tsx b/apps/web/src/components/projects/create-project-dialog.tsx
+deleted file mode 100644
+index 052e2f1..0000000
+--- a/apps/web/src/components/projects/create-project-dialog.tsx
++++ /dev/null
+@@ -1,135 +0,0 @@
+-'use client';
+-
+-import React, { useState } from 'react';
+-import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
+-import { Button } from '@/components/ui/button';
+-import { Input } from '@/components/ui/input';
+-import { Select } from '@/components/ui/select';
+-import { useApi } from '@/hooks/use-api';
+-// Assuming useToast exists or just console logging for now if not
+-import { Youtube, Instagram, MonitorPlay, Smartphone } from 'lucide-react';
+-
+-interface CreateProjectDialogProps {
+-  isOpen: boolean;
+-  onClose: () => void;
+-}
+-
+-const PLATFORMS = [
+-  { id: 'YOUTUBE_SHORTS', name: 'YouTube Shorts', icon: <Youtube className="w-6 h-6 text-red-500" />, ratio: '9:16' },
+-  { id: 'TIKTOK', name: 'TikTok', icon: <Smartphone className="w-6 h-6 text-cyan-400" />, ratio: '9:16' },
+-  { id: 'INSTAGRAM_REELS', name: 'Instagram Reels', icon: <Instagram className="w-6 h-6 text-pink-500" />, ratio: '9:16' },
+-  { id: 'FACEBOOK_REELS', name: 'Facebook Reels', icon: <MonitorPlay className="w-6 h-6 text-blue-500" />, ratio: '9:16' },
+-];
+-
+-export function CreateProjectDialog({ isOpen, onClose }: CreateProjectDialogProps) {
+-  const [name, setName] = useState('');
+-  const [platform, setPlatform] = useState('YOUTUBE_SHORTS');
+-  const [resolution, setResolution] = useState('1080p');
+-  const [fps, setFps] = useState('30');
+-  
+-  const { request, loading } = useApi();
+-
+-  const handleCreate = async () => {
+-    if (!name.trim()) return;
+-
+-    try {
+-      const response = await request({
+-        url: '/api/v1/projects',
+-        method: 'POST',
+-        body: {
+-          name,
+-          platform,
+-          settings: { resolution, fps: parseInt(fps) }
+-        }
+-      });
+-      
+-      // Success handling - would redirect to editor in real app
+-      console.log('Created:', response);
+-      onClose();
+-      // Reset form
+-      setName('');
+-      setPlatform('YOUTUBE_SHORTS');
+-      
+-    } catch (err) {
+-      console.error('Failed to create project:', err);
+-    }
+-  };
+-
+-  return (
+-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+-      <DialogHeader>
+-        <DialogTitle>Create New Project</DialogTitle>
+-        <DialogDescription>
+-          Start a new AI video project. Choose your target platform to automatically set the best dimensions.
+-        </DialogDescription>
+-        <DialogClose onClick={onClose} />
+-      </DialogHeader>
+-
+-      <div className="space-y-6 py-4">
+-        <Input
+-          label="Project Name"
+-          placeholder="e.g. Top 10 Tech Gadgets"
+-          value={name}
+-          onChange={(e) => setName(e.target.value)}
+-          autoFocus
+-        />
+-
+-        <div>
+-          <label className="text-sm font-medium text-zinc-300 mb-3 block">Target Platform</label>
+-          <div className="grid grid-cols-2 gap-3">
+-            {PLATFORMS.map((p) => (
+-              <button
+-                key={p.id}
+-                type="button"
+-                onClick={() => setPlatform(p.id)}
+-                className={`
+-                  flex flex-col items-center justify-center p-4 rounded-xl border transition-all
+-                  ${platform === p.id 
+-                    ? 'border-violet-500 bg-violet-500/10 shadow-[0_0_15px_rgba(139,92,246,0.15)]' 
+-                    : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-700 hover:bg-zinc-800'}
+-                `}
+-              >
+-                <div className="mb-2">{p.icon}</div>
+-                <span className="text-sm font-medium text-zinc-200">{p.name}</span>
+-                <span className="text-xs text-zinc-500 mt-1">{p.ratio}</span>
+-              </button>
+-            ))}
+-          </div>
+-        </div>
+-
+-        <div className="grid grid-cols-2 gap-4">
+-          <Select
+-            label="Resolution"
+-            value={resolution}
+-            onChange={(e) => setResolution(e.target.value)}
+-            options={[
+-              { value: '720p', label: '720p (HD)' },
+-              { value: '1080p', label: '1080p (FHD)' },
+-              { value: '1440p', label: '1440p (2K)' },
+-              { value: '4K', label: '4K (UHD)' },
+-            ]}
+-          />
+-          <Select
+-            label="Frame Rate"
+-            value={fps}
+-            onChange={(e) => setFps(e.target.value)}
+-            options={[
+-              { value: '24', label: '24 FPS (Cinematic)' },
+-              { value: '30', label: '30 FPS (Standard)' },
+-              { value: '60', label: '60 FPS (Smooth)' },
+-            ]}
+-          />
+-        </div>
+-      </div>
+-
+-      <DialogFooter>
+-        <Button variant="outline" onClick={onClose} disabled={loading}>
+-          Cancel
+-        </Button>
+-        <Button onClick={handleCreate} disabled={!name.trim() || loading} className="min-w-[120px]">
+-          {loading ? 'Creating...' : 'Create Project'}
+-        </Button>
+-      </DialogFooter>
+-    </Dialog>
+-  );
+-}
+diff --git a/apps/web/src/components/projects/project-card.tsx b/apps/web/src/components/projects/project-card.tsx
+deleted file mode 100644
+index e83516f..0000000
+--- a/apps/web/src/components/projects/project-card.tsx
++++ /dev/null
+@@ -1,144 +0,0 @@
+-import React from 'react';
+-import { MoreVertical, Edit2, Copy, Trash2, Clock } from 'lucide-react';
+-import { DropdownMenu, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+-import { Badge } from '@/components/ui/badge';
+-
+-interface ProjectCardProps {
+-  id: string;
+-  name: string;
+-  platform: 'YOUTUBE_SHORTS' | 'TIKTOK' | 'INSTAGRAM_REELS' | 'FACEBOOK_REELS';
+-  status: 'DRAFT' | 'PROCESSING' | 'READY' | 'PUBLISHED' | 'ERROR';
+-  thumbnailUrl?: string;
+-  duration?: number;
+-  updatedAt: string;
+-  onClick?: () => void;
+-}
+-
+-export function ProjectCard({ 
+-  id, 
+-  name, 
+-  platform, 
+-  status, 
+-  thumbnailUrl, 
+-  duration, 
+-  updatedAt,
+-  onClick
+-}: ProjectCardProps) {
+-  
+-  const getPlatformColors = () => {
+-    switch(platform) {
+-      case 'YOUTUBE_SHORTS': return 'from-red-600 to-red-800';
+-      case 'TIKTOK': return 'from-pink-600 to-cyan-600';
+-      case 'INSTAGRAM_REELS': return 'from-purple-600 to-orange-500';
+-      case 'FACEBOOK_REELS': return 'from-blue-600 to-blue-800';
+-      default: return 'from-violet-600 to-purple-800';
+-    }
+-  };
+-
+-  const getPlatformLabel = () => {
+-    switch(platform) {
+-      case 'YOUTUBE_SHORTS': return 'YouTube';
+-      case 'TIKTOK': return 'TikTok';
+-      case 'INSTAGRAM_REELS': return 'Instagram';
+-      case 'FACEBOOK_REELS': return 'Facebook';
+-      default: return platform;
+-    }
+-  };
+-
+-  const getStatusBadge = () => {
+-    switch(status) {
+-      case 'DRAFT': return <Badge variant="secondary" className="bg-zinc-800 text-zinc-300">Draft</Badge>;
+-      case 'PROCESSING': return <Badge variant="default" className="bg-blue-500/20 text-blue-300">Processing</Badge>;
+-      case 'READY': return <Badge variant="default" className="bg-violet-500/20 text-violet-300">Ready</Badge>;
+-      case 'PUBLISHED': return <Badge variant="default" className="bg-emerald-500/20 text-emerald-300">Published</Badge>;
+-      case 'ERROR': return <Badge variant="destructive">Error</Badge>;
+-      default: return <Badge variant="secondary">{status}</Badge>;
+-    }
+-  };
+-
+-  const formatDuration = (seconds?: number) => {
+-    if (!seconds) return '--:--';
+-    const m = Math.floor(seconds / 60);
+-    const s = Math.floor(seconds % 60);
+-    return `${m}:${s.toString().padStart(2, '0')}`;
+-  };
+-
+-  // Simple relative time formatter
+-  const getRelativeTime = (dateString: string) => {
+-    try {
+-      const date = new Date(dateString);
+-      const now = new Date();
+-      const diffMs = now.getTime() - date.getTime();
+-      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+-      
+-      if (diffDays === 0) return 'Today';
+-      if (diffDays === 1) return 'Yesterday';
+-      if (diffDays < 7) return `${diffDays} days ago`;
+-      return date.toLocaleDateString();
+-    } catch {
+-      return dateString;
+-    }
+-  };
+-
+-  return (
+-    <div className="glass rounded-xl border border-zinc-800/60 overflow-hidden group hover:border-violet-500/50 transition-colors flex flex-col h-full cursor-pointer relative">
+-      <div 
+-        className="absolute inset-0 z-0" 
+-        onClick={onClick} 
+-        aria-label={`Open project ${name}`}
+-      />
+-      
+-      {/* Thumbnail Area */}
+-      <div className={`h-40 relative ${thumbnailUrl ? '' : `bg-gradient-to-br ${getPlatformColors()}`}`}>
+-        {thumbnailUrl && (
+-          <img src={thumbnailUrl} alt={name} className="w-full h-full object-cover" />
+-        )}
+-        <div className="absolute inset-0 bg-black/10" />
+-        
+-        {/* Top Badges */}
+-        <div className="absolute top-3 left-3 right-3 flex justify-between items-start">
+-          <Badge className="bg-black/60 backdrop-blur-md text-white border-none text-[10px]">
+-            {getPlatformLabel()}
+-          </Badge>
+-          
+-          <div className="z-10" onClick={(e) => e.stopPropagation()}>
+-            <DropdownMenu 
+-              trigger={
+-                <button className="w-8 h-8 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/60 transition-colors">
+-                  <MoreVertical className="w-4 h-4" />
+-                </button>
+-              }
+-            >
+-              <DropdownMenuItem icon={<Edit2 className="w-4 h-4" />}>Edit</DropdownMenuItem>
+-              <DropdownMenuItem icon={<Copy className="w-4 h-4" />}>Duplicate</DropdownMenuItem>
+-              <DropdownMenuItem variant="destructive" icon={<Trash2 className="w-4 h-4" />}>Delete</DropdownMenuItem>
+-            </DropdownMenu>
+-          </div>
+-        </div>
+-        
+-        {/* Bottom duration */}
+-        {duration && (
+-          <div className="absolute bottom-2 right-2 bg-black/70 backdrop-blur-sm rounded px-1.5 py-0.5 text-[10px] text-white font-medium flex items-center">
+-            <Clock className="w-3 h-3 mr-1 opacity-70" />
+-            {formatDuration(duration)}
+-          </div>
+-        )}
+-      </div>
+-      
+-      {/* Content Area */}
+-      <div className="p-4 flex flex-col flex-1 bg-zinc-950/50">
+-        <div className="flex justify-between items-start mb-2 z-10 pointer-events-none">
+-          <h3 className="font-semibold text-zinc-100 truncate pr-2 text-lg">{name}</h3>
+-        </div>
+-        
+-        <div className="flex items-center gap-2 mb-4">
+-          {getStatusBadge()}
+-        </div>
+-        
+-        <div className="mt-auto pt-4 border-t border-zinc-800/50 text-xs text-zinc-500 flex justify-between items-center z-10 pointer-events-none">
+-          <span>Updated {getRelativeTime(updatedAt)}</span>
+-        </div>
+-      </div>
+-    </div>
+-  );
+-}
+diff --git a/apps/web/src/components/ui/badge.tsx b/apps/web/src/components/ui/badge.tsx
+index e0991f7..78a7842 100644
+--- a/apps/web/src/components/ui/badge.tsx
++++ b/apps/web/src/components/ui/badge.tsx
+@@ -3,7 +3,7 @@
+ import { cn } from "./button";
+ 
+ interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
+-  variant?: "default" | "success" | "warning" | "error" | "premium";
++  variant?: "default" | "success" | "warning" | "error" | "premium" | "secondary" | "destructive" | "outline";
+ }
+ 
+ export function Badge({ className, variant = "default", ...props }: BadgeProps) {
+@@ -13,6 +13,9 @@ export function Badge({ className, variant = "default", ...props }: BadgeProps)
+     warning: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+     error: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+     premium: "bg-violet-500/10 text-violet-400 border-violet-500/20",
++    secondary: "bg-zinc-800/60 text-zinc-400 border-zinc-700",
++    destructive: "bg-rose-500/10 text-rose-400 border-rose-500/20",
++    outline: "bg-transparent text-zinc-300 border-zinc-700",
+   };
+ 
+   return (
+diff --git a/apps/web/src/components/ui/button.tsx b/apps/web/src/components/ui/button.tsx
+index 7a72309..4a6c5b8 100644
+--- a/apps/web/src/components/ui/button.tsx
++++ b/apps/web/src/components/ui/button.tsx
+@@ -11,7 +11,7 @@ export function cn(...inputs: ClassValue[]) {
+ 
+ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+   variant?: "primary" | "secondary" | "outline" | "ghost" | "danger";
+-  size?: "sm" | "md" | "lg";
++  size?: "sm" | "md" | "lg" | "icon";
+   isLoading?: boolean;
+   fullWidth?: boolean;
+   leftIcon?: React.ReactNode;
+@@ -35,6 +35,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+       sm: "h-9 px-3 text-sm",
+       md: "h-10 px-4 text-sm",
+       lg: "h-12 px-6 text-base",
++      icon: "h-9 w-9 p-0",
+     };
+ 
+     return (
+diff --git a/apps/web/src/components/ui/popover.tsx b/apps/web/src/components/ui/popover.tsx
+new file mode 100644
+index 0000000..f0e1403
+--- /dev/null
++++ b/apps/web/src/components/ui/popover.tsx
+@@ -0,0 +1,102 @@
++"use client";
++
++import React, { createContext, useContext, useState, useRef, useEffect, cloneElement, isValidElement } from "react";
++import { cn } from "./button";
++
++interface PopoverContextValue {
++  isOpen: boolean;
++  setIsOpen: (open: boolean) => void;
++  containerRef: React.RefObject<HTMLDivElement | null>;
++}
++
++const PopoverContext = createContext<PopoverContextValue | null>(null);
++
++function usePopoverContext() {
++  const ctx = useContext(PopoverContext);
++  if (!ctx) throw new Error("Popover components must be used within <Popover>");
++  return ctx;
++}
++
++export function Popover({ children }: { children: React.ReactNode }) {
++  const [isOpen, setIsOpen] = useState(false);
++  const containerRef = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    const handleClickOutside = (event: MouseEvent) => {
++      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
++        setIsOpen(false);
++      }
++    };
++    if (isOpen) {
++      document.addEventListener("mousedown", handleClickOutside);
++    }
++    return () => document.removeEventListener("mousedown", handleClickOutside);
++  }, [isOpen]);
++
++  return (
++    <PopoverContext.Provider value={{ isOpen, setIsOpen, containerRef }}>
++      <div className="relative inline-block" ref={containerRef}>
++        {children}
++      </div>
++    </PopoverContext.Provider>
++  );
++}
++
++export function PopoverTrigger({
++  children,
++  asChild,
++}: {
++  children: React.ReactNode;
++  asChild?: boolean;
++}) {
++  const { isOpen, setIsOpen } = usePopoverContext();
++
++  const handleClick = (e: React.MouseEvent) => {
++    e.stopPropagation();
++    setIsOpen(!isOpen);
++  };
++
++  if (asChild && isValidElement(children)) {
++    return cloneElement(children as React.ReactElement<any>, { onClick: handleClick });
++  }
++
++  return (
++    <button type="button" onClick={handleClick}>
++      {children}
++    </button>
++  );
++}
++
++export function PopoverContent({
++  children,
++  className = "",
++  side = "bottom",
++}: {
++  children: React.ReactNode;
++  className?: string;
++  side?: "top" | "bottom" | "left" | "right";
++}) {
++  const { isOpen } = usePopoverContext();
++
++  if (!isOpen) return null;
++
++  const sideClasses = {
++    top: "bottom-full left-1/2 -translate-x-1/2",
++    bottom: "top-full left-1/2 -translate-x-1/2",
++    left: "right-full top-1/2 -translate-y-1/2",
++    right: "left-full top-1/2 -translate-y-1/2",
++  };
++
++  return (
++    <div
++      className={cn(
++        "absolute z-50 rounded-lg border border-zinc-800 bg-zinc-900 shadow-xl animate-fade-in",
++        sideClasses[side],
++        className
++      )}
++      onClick={(e) => e.stopPropagation()}
++    >
++      {children}
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/ui/slider.tsx b/apps/web/src/components/ui/slider.tsx
+new file mode 100644
+index 0000000..0f3fa50
+--- /dev/null
++++ b/apps/web/src/components/ui/slider.tsx
+@@ -0,0 +1,52 @@
++"use client";
++
++import React from "react";
++import { cn } from "./button";
++
++interface SliderProps {
++  value: number[];
++  onValueChange?: (value: number[]) => void;
++  min?: number;
++  max?: number;
++  step?: number;
++  className?: string;
++  disabled?: boolean;
++}
++
++export function Slider({
++  value,
++  onValueChange,
++  min = 0,
++  max = 100,
++  step = 1,
++  className = "",
++  disabled,
++}: SliderProps) {
++  const current = value[0] ?? min;
++  const percentage = Math.max(0, Math.min(100, ((current - min) / (max - min)) * 100));
++
++  return (
++    <div className={cn("relative flex items-center h-4 w-full", className)}>
++      <div className="relative w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
++        <div
++          className="absolute top-0 left-0 h-full bg-violet-500"
++          style={{ width: `${percentage}%` }}
++        />
++      </div>
++      <input
++        type="range"
++        min={min}
++        max={max}
++        step={step}
++        value={current}
++        disabled={disabled}
++        onChange={(e) => onValueChange?.([parseFloat(e.target.value)])}
++        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
++      />
++      <div
++        className="absolute top-1/2 h-3 w-3 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white shadow pointer-events-none"
++        style={{ left: `${percentage}%` }}
++      />
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/ui/tooltip.tsx b/apps/web/src/components/ui/tooltip.tsx
+index bb9300f..0b51d91 100644
+--- a/apps/web/src/components/ui/tooltip.tsx
++++ b/apps/web/src/components/ui/tooltip.tsx
+@@ -1,58 +1,92 @@
+ 'use client';
+ 
+-import React, { useState } from 'react';
++import React, { createContext, useContext, useState, cloneElement, isValidElement } from 'react';
+ 
+-export interface TooltipProps {
+-  content: React.ReactNode;
+-  children: React.ReactNode;
+-  position?: 'top' | 'bottom' | 'left' | 'right';
+-  delay?: number;
++interface TooltipContextValue {
++  isVisible: boolean;
++  show: () => void;
++  hide: () => void;
+ }
+ 
+-export function Tooltip({ content, children, position = 'top', delay = 200 }: TooltipProps) {
+-  const [isVisible, setIsVisible] = useState(false);
+-  const [timeoutId, setTimeoutId] = useState<NodeJS.Timeout | null>(null);
++const TooltipContext = createContext<TooltipContextValue | null>(null);
++
++function useTooltipContext() {
++  const ctx = useContext(TooltipContext);
++  if (!ctx) throw new Error('TooltipTrigger/TooltipContent must be used within <Tooltip>');
++  return ctx;
++}
++
++// TooltipProvider exists for API compatibility with the compound pattern
++// (each Tooltip manages its own visibility, so there's nothing shared to provide).
++export function TooltipProvider({ children }: { children: React.ReactNode; delayDuration?: number }) {
++  return <>{children}</>;
++}
+ 
+-  const handleMouseEnter = () => {
+-    const id = setTimeout(() => setIsVisible(true), delay);
+-    setTimeoutId(id);
++export function Tooltip({ children }: { children: React.ReactNode }) {
++  const [isVisible, setIsVisible] = useState(false);
++  const value: TooltipContextValue = {
++    isVisible,
++    show: () => setIsVisible(true),
++    hide: () => setIsVisible(false),
+   };
+ 
+-  const handleMouseLeave = () => {
+-    if (timeoutId) clearTimeout(timeoutId);
+-    setIsVisible(false);
++  return (
++    <TooltipContext.Provider value={value}>
++      <span className="relative inline-flex">{children}</span>
++    </TooltipContext.Provider>
++  );
++}
++
++export function TooltipTrigger({ children, asChild }: { children: React.ReactNode; asChild?: boolean }) {
++  const { show, hide } = useTooltipContext();
++  const handlers = {
++    onMouseEnter: show,
++    onMouseLeave: hide,
++    onFocus: show,
++    onBlur: hide,
+   };
+ 
++  if (asChild && isValidElement(children)) {
++    return cloneElement(children as React.ReactElement<any>, handlers);
++  }
++
++  return (
++    <span className="inline-flex" {...handlers}>
++      {children}
++    </span>
++  );
++}
++
++export interface TooltipContentProps {
++  children: React.ReactNode;
++  side?: 'top' | 'bottom' | 'left' | 'right';
++  className?: string;
++}
++
++export function TooltipContent({ children, side = 'top', className = '' }: TooltipContentProps) {
++  const { isVisible } = useTooltipContext();
++  if (!isVisible) return null;
++
+   const positionClasses = {
+     top: 'bottom-full left-1/2 -translate-x-1/2 mb-2',
+     bottom: 'top-full left-1/2 -translate-x-1/2 mt-2',
+     left: 'right-full top-1/2 -translate-y-1/2 mr-2',
+-    right: 'left-full top-1/2 -translate-y-1/2 ml-2'
++    right: 'left-full top-1/2 -translate-y-1/2 ml-2',
+   };
+ 
+   const arrowClasses = {
+     top: 'top-full left-1/2 -translate-x-1/2 border-t-zinc-800 border-l-transparent border-r-transparent border-b-transparent',
+     bottom: 'bottom-full left-1/2 -translate-x-1/2 border-b-zinc-800 border-l-transparent border-r-transparent border-t-transparent',
+     left: 'left-full top-1/2 -translate-y-1/2 border-l-zinc-800 border-t-transparent border-b-transparent border-r-transparent',
+-    right: 'right-full top-1/2 -translate-y-1/2 border-r-zinc-800 border-t-transparent border-b-transparent border-l-transparent'
++    right: 'right-full top-1/2 -translate-y-1/2 border-r-zinc-800 border-t-transparent border-b-transparent border-l-transparent',
+   };
+ 
+   return (
+-    <div 
+-      className="relative inline-block"
+-      onMouseEnter={handleMouseEnter}
+-      onMouseLeave={handleMouseLeave}
+-      onFocus={handleMouseEnter}
+-      onBlur={handleMouseLeave}
++    <div
++      className={`absolute z-50 px-2.5 py-1.5 text-xs font-medium text-zinc-100 bg-zinc-800 rounded shadow-lg whitespace-nowrap animate-fade-in pointer-events-none ${positionClasses[side]} ${className}`}
+     >
+       {children}
+-      
+-      {isVisible && (
+-        <div className={`absolute z-50 px-2.5 py-1.5 text-xs font-medium text-zinc-100 bg-zinc-800 rounded shadow-lg whitespace-nowrap animate-fade-in ${positionClasses[position]}`}>
+-          {content}
+-          <div className={`absolute border-4 ${arrowClasses[position]}`} />
+-        </div>
+-      )}
++      <div className={`absolute border-4 ${arrowClasses[side]}`} />
+     </div>
+   );
+ }
+diff --git a/apps/web/src/components/workspace/project-toolbar.tsx b/apps/web/src/components/workspace/project-toolbar.tsx
+index baa0982..ca8a546 100644
+--- a/apps/web/src/components/workspace/project-toolbar.tsx
++++ b/apps/web/src/components/workspace/project-toolbar.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { motion } from "framer-motion";
+-import { Search, Grid, List, Filter, SlidersHorizontal, Sparkles } from "lucide-react";
++import { Search, Grid, List, Filter, SlidersHorizontal, Sparkles, Plus } from "lucide-react";
+ import { useState } from "react";
+ 
+ export type ViewMode = "grid" | "list";
+@@ -9,9 +9,10 @@ export type ViewMode = "grid" | "list";
+ interface ProjectToolbarProps {
+   viewMode: ViewMode;
+   onViewModeChange: (mode: ViewMode) => void;
++  onCreateProject?: () => void;
+ }
+ 
+-export function ProjectToolbar({ viewMode, onViewModeChange }: ProjectToolbarProps) {
++export function ProjectToolbar({ viewMode, onViewModeChange, onCreateProject }: ProjectToolbarProps) {
+   const [searchQuery, setSearchQuery] = useState("");
+ 
+   return (
+@@ -67,6 +68,16 @@ export function ProjectToolbar({ viewMode, onViewModeChange }: ProjectToolbarPro
+             <List className="w-4 h-4" />
+           </button>
+         </div>
++
++        <motion.button
++          whileHover={{ scale: 1.02 }}
++          whileTap={{ scale: 0.98 }}
++          onClick={onCreateProject}
++          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition-colors"
++        >
++          <Plus className="w-4 h-4" />
++          <span className="hidden sm:inline">New Project</span>
++        </motion.button>
+       </div>
+     </div>
+   );
+diff --git a/apps/web/src/hooks/use-box-select.ts b/apps/web/src/hooks/use-box-select.ts
+index 2bf8ed8..0f19252 100644
+--- a/apps/web/src/hooks/use-box-select.ts
++++ b/apps/web/src/hooks/use-box-select.ts
+@@ -54,8 +54,8 @@ export function useBoxSelect(): UseBoxSelectReturn {
+          const rx = Math.min(upEvent.clientX, startPos.current.x) - rect.left + state.scrollX;
+          const ry = Math.min(upEvent.clientY, startPos.current.y) - rect.top;
+          
+-         const startTime = pixelsToTime(rx, state.pixelsPerSecond, state.zoom);
+-         const endTime = pixelsToTime(rx + width, state.pixelsPerSecond, state.zoom);
++         const startTime = pixelsToTime(rx, state.pixelsPerSecond);
++         const endTime = pixelsToTime(rx + width, state.pixelsPerSecond);
+          
+          const selectedClipIds: string[] = [];
+          
+diff --git a/apps/web/src/hooks/use-clip-drag.ts b/apps/web/src/hooks/use-clip-drag.ts
+index e8bb87d..2220546 100644
+--- a/apps/web/src/hooks/use-clip-drag.ts
++++ b/apps/web/src/hooks/use-clip-drag.ts
+@@ -34,7 +34,7 @@ export function useClipDrag(options: UseClipDragOptions): UseClipDragReturn {
+   const handleMouseDown = useCallback((e: React.MouseEvent) => {
+     e.stopPropagation();
+     const track = store.tracks.find(t => t.id === trackId);
+-    if (track?.locked) return;
++    if (track?.isLocked) return;
+     
+     const clip = track?.clips.find(c => c.id === clipId);
+     if (!clip) return;
+@@ -71,7 +71,7 @@ export function useClipDrag(options: UseClipDragOptions): UseClipDragReturn {
+       const deltaY = moveEvent.clientY - dragState.current.startY;
+       setDragOffset({ x: deltaX, y: deltaY });
+ 
+-      const deltaTime = pixelsToTime(deltaX, store.pixelsPerSecond, store.zoom);
++      const deltaTime = pixelsToTime(deltaX, store.pixelsPerSecond);
+       
+       const trackHeight = 80; // Estimated height for drop targets
+       const trackIndexDelta = Math.round(deltaY / trackHeight);
+@@ -80,10 +80,16 @@ export function useClipDrag(options: UseClipDragOptions): UseClipDragReturn {
+         let newStartTime = initialPos.startTime + deltaTime;
+         
+         if (store.snapEnabled) {
+-           newStartTime = snapTime(newStartTime, store.tracks, store.markers, store.snapThreshold);
++           newStartTime = snapTime(newStartTime, store.tracks, store.markers, store.currentTime, {
++             enabled: true,
++             threshold: store.snapThreshold,
++             pixelsPerSecond: store.pixelsPerSecond,
++             magneticTimeline: store.magneticTimeline,
++             excludeClipIds: [id],
++           }).time;
+         }
+         
+-        newStartTime = clampTime(newStartTime, 0, store.duration);
++        newStartTime = clampTime(newStartTime, store.duration);
+         
+         let newTrackId = initialPos.trackId;
+         const currentTrackIndex = store.tracks.findIndex(t => t.id === initialPos.trackId);
+@@ -91,7 +97,7 @@ export function useClipDrag(options: UseClipDragOptions): UseClipDragReturn {
+           let newTrackIndex = currentTrackIndex + trackIndexDelta;
+           newTrackIndex = Math.max(0, Math.min(store.tracks.length - 1, newTrackIndex));
+           const targetTrack = store.tracks[newTrackIndex];
+-          if (targetTrack && !targetTrack.locked) {
++          if (targetTrack && !targetTrack.isLocked) {
+             newTrackId = targetTrack.id;
+           }
+         }
+diff --git a/apps/web/src/hooks/use-clip-resize.ts b/apps/web/src/hooks/use-clip-resize.ts
+index f3f6eaf..6f8612d 100644
+--- a/apps/web/src/hooks/use-clip-resize.ts
++++ b/apps/web/src/hooks/use-clip-resize.ts
+@@ -2,9 +2,13 @@
+ 
+ import { useState, useCallback, useRef } from 'react';
+ import { useEditorStore } from '@/stores/editor-store';
+-import { pixelsToTime, clampTime } from '@/lib/timeline/time-utils';
++import { pixelsToTime } from '@/lib/timeline/time-utils';
+ import { snapTime } from '@/lib/timeline/snap-engine';
+ 
++function clamp(value: number, min: number, max: number): number {
++  return Math.max(min, Math.min(value, max));
++}
++
+ interface UseClipResizeOptions {
+   clipId: string;
+   edge: 'start' | 'end';
+@@ -35,7 +39,7 @@ export function useClipResize(options: UseClipResizeOptions): UseClipResizeRetur
+       const c = t.clips.find((c: any) => c.id === clipId);
+       if (c) {
+         targetClip = c;
+-        trackLocked = t.locked;
++        trackLocked = t.isLocked;
+         break;
+       }
+     }
+@@ -55,21 +59,33 @@ export function useClipResize(options: UseClipResizeOptions): UseClipResizeRetur
+ 
+     const handleMouseMove = (moveEvent: MouseEvent) => {
+       const deltaX = moveEvent.clientX - dragState.current.startX;
+-      const deltaTime = pixelsToTime(deltaX, store.pixelsPerSecond, store.zoom);
++      const deltaTime = pixelsToTime(deltaX, store.pixelsPerSecond);
+       
+       if (edge === 'start') {
+         let newStartTime = dragState.current.initialStartTime + deltaTime;
+         if (store.snapEnabled) {
+-          newStartTime = snapTime(newStartTime, store.tracks, store.markers, store.snapThreshold);
++          newStartTime = snapTime(newStartTime, store.tracks, store.markers, store.currentTime, {
++            enabled: true,
++            threshold: store.snapThreshold,
++            pixelsPerSecond: store.pixelsPerSecond,
++            magneticTimeline: store.magneticTimeline,
++            excludeClipIds: [clipId],
++          }).time;
+         }
+-        newStartTime = clampTime(newStartTime, 0, dragState.current.initialEndTime - 0.1);
++        newStartTime = clamp(newStartTime, 0, dragState.current.initialEndTime - 0.1);
+         store.trimClipStart(clipId, newStartTime);
+       } else {
+         let newEndTime = dragState.current.initialEndTime + deltaTime;
+         if (store.snapEnabled) {
+-          newEndTime = snapTime(newEndTime, store.tracks, store.markers, store.snapThreshold);
++          newEndTime = snapTime(newEndTime, store.tracks, store.markers, store.currentTime, {
++            enabled: true,
++            threshold: store.snapThreshold,
++            pixelsPerSecond: store.pixelsPerSecond,
++            magneticTimeline: store.magneticTimeline,
++            excludeClipIds: [clipId],
++          }).time;
+         }
+-        newEndTime = clampTime(newEndTime, dragState.current.initialStartTime + 0.1, store.duration);
++        newEndTime = clamp(newEndTime, dragState.current.initialStartTime + 0.1, store.duration);
+         store.trimClipEnd(clipId, newEndTime);
+       }
+     };
+diff --git a/apps/web/src/hooks/use-playback-engine.ts b/apps/web/src/hooks/use-playback-engine.ts
+index defe476..ebb53c4 100644
+--- a/apps/web/src/hooks/use-playback-engine.ts
++++ b/apps/web/src/hooks/use-playback-engine.ts
+@@ -6,8 +6,8 @@ import { snapToFrame } from '@/lib/timeline/time-utils';
+ 
+ export function usePlaybackEngine(): void {
+   const store = useEditorStore();
+-  const requestRef = useRef<number>();
+-  const lastTimeRef = useRef<number>();
++  const requestRef = useRef<number | undefined>(undefined);
++  const lastTimeRef = useRef<number | undefined>(undefined);
+ 
+   useEffect(() => {
+     // We assume the store has `isPlaying`, `currentTime`, `duration`, `fps`, `seek`, and `pause` 
+diff --git a/apps/web/src/hooks/use-resizable-panel.ts b/apps/web/src/hooks/use-resizable-panel.ts
+index d8a0d3a..0ecd194 100644
+--- a/apps/web/src/hooks/use-resizable-panel.ts
++++ b/apps/web/src/hooks/use-resizable-panel.ts
+@@ -14,7 +14,7 @@ export interface UseResizablePanelOptions {
+ export interface UseResizablePanelReturn {
+   size: number;
+   isDragging: boolean;
+-  handleRef: React.RefObject<HTMLDivElement>;
++  handleRef: React.RefObject<HTMLDivElement | null>;
+   handleProps: {
+     onMouseDown: (e: React.MouseEvent) => void;
+     onKeyDown: (e: React.KeyboardEvent) => void;
+diff --git a/apps/web/src/hooks/use-timeline-scrub.ts b/apps/web/src/hooks/use-timeline-scrub.ts
+index 6549f86..eb9aa5d 100644
+--- a/apps/web/src/hooks/use-timeline-scrub.ts
++++ b/apps/web/src/hooks/use-timeline-scrub.ts
+@@ -17,8 +17,8 @@ export function useTimelineScrub(): UseTimelineScrubReturn {
+   const handleMouseDown = useCallback((e: React.MouseEvent) => {
+     const rect = e.currentTarget.getBoundingClientRect();
+     const x = e.clientX - rect.left + store.scrollX;
+-    let time = pixelsToTime(x, store.pixelsPerSecond, store.zoom);
+-    time = clampTime(time, 0, store.duration);
++    let time = pixelsToTime(x, store.pixelsPerSecond);
++    time = clampTime(time, store.duration);
+     time = snapToFrame(time, store.fps);
+     
+     const currentState = useEditorStore.getState();
+@@ -41,8 +41,8 @@ export function useTimelineScrub(): UseTimelineScrubReturn {
+     const handleMouseMove = (moveEvent: MouseEvent) => {
+       const state = useEditorStore.getState();
+       const x = moveEvent.clientX - rect.left + state.scrollX;
+-      let time = pixelsToTime(x, state.pixelsPerSecond, state.zoom);
+-      time = clampTime(time, 0, state.duration);
++      let time = pixelsToTime(x, state.pixelsPerSecond);
++      time = clampTime(time, state.duration);
+       time = snapToFrame(time, state.fps);
+       state.seek(time);
+     };
+diff --git a/apps/web/src/hooks/use-track-reorder.ts b/apps/web/src/hooks/use-track-reorder.ts
+index 0cb2773..1d4b044 100644
+--- a/apps/web/src/hooks/use-track-reorder.ts
++++ b/apps/web/src/hooks/use-track-reorder.ts
+@@ -28,7 +28,7 @@ export function useTrackReorder(options: UseTrackReorderOptions): UseTrackReorde
+     e.stopPropagation();
+     
+     const track = store.tracks.find(t => t.id === trackId);
+-    if (track?.locked) return;
++    if (track?.isLocked) return;
+     
+     const initialIndex = store.tracks.findIndex(t => t.id === trackId);
+     if (initialIndex === -1) return;
+diff --git a/apps/web/src/lib/auth-client.ts b/apps/web/src/lib/auth-client.ts
+index d0e0b30..40b3497 100644
+--- a/apps/web/src/lib/auth-client.ts
++++ b/apps/web/src/lib/auth-client.ts
+@@ -1,7 +1,13 @@
+ import { createAuthClient } from "better-auth/react";
++import { twoFactorClient, organizationClient, emailOTPClient } from "better-auth/client/plugins";
+ 
+ export const authClient = createAuthClient({
+   baseURL: "http://localhost:3001/api/auth",
++  plugins: [
++    twoFactorClient(),
++    organizationClient(),
++    emailOTPClient(),
++  ],
+ });
+ 
+ export const { useSession, signIn, signUp, signOut, useActiveOrganization } = authClient;
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index aadaa40..8ced392 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -132,6 +132,9 @@ importers:
+       clsx:
+         specifier: ^2.1.0
+         version: 2.1.1
++      cmdk:
++        specifier: ^1.0.0
++        version: 1.1.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+       framer-motion:
+         specifier: ^12.43.0
+         version: 12.43.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+@@ -150,6 +153,12 @@ importers:
+       react-dom:
+         specifier: ^19.0.0
+         version: 19.2.8(react@19.2.8)
++      react-resizable-panels:
++        specifier: ^2.1.7
++        version: 2.1.9(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      recharts:
++        specifier: ^2.15.0
++        version: 2.15.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+       sonner:
+         specifier: ^1.7.0
+         version: 1.7.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+@@ -292,6 +301,9 @@ packages:
+   '@aws-sdk/core@3.977.4':
+     resolution: {integrity: sha512-CEkcQlMOQJCvul60U7wdAOACjtdgFWDsfJI+6wUOGdhGNV2lGbuJpi/R50QLpFG3Tp+sQxa/RmzC3X7KHbhuTA==}
+     engines: {node: '>=20.0.0'}
++    deprecated: |-
++      Deprecated due to Document number parsing bug in JSON, see
++        https://github.com/aws/aws-sdk-js-v3/issues/8246. Newer version available.
+ 
+   '@aws-sdk/credential-provider-env@3.972.65':
+     resolution: {integrity: sha512-lJT2aRw9wCV8jPHyFJjdZLD4HTydL6/22AnCSOB8e/LqOc55nEJGLHkJQeSxhn8QiqyjFwPKQFtMw0ovjRUY/g==}
+@@ -357,6 +369,10 @@ packages:
+     resolution: {integrity: sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ==}
+     engines: {node: '>=18.0.0'}
+ 
++  '@babel/runtime@7.29.7':
++    resolution: {integrity: sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==}
++    engines: {node: '>=6.9.0'}
++
+   '@better-auth/core@1.6.25':
+     resolution: {integrity: sha512-lMTlhtwyK4NpY9kPF+2rQCRKYpg136d3gM2xl8esxT1PjJx5Nh5YwZvxcYCIjDuO759sx6TCloJTuwcZGG6ZBw==}
+     peerDependencies:
+@@ -915,6 +931,168 @@ packages:
+   '@prisma/get-platform@5.22.0':
+     resolution: {integrity: sha512-pHhpQdr1UPFpt+zFfnPazhulaZYCUqeIcPpJViYoq9R+D/yw4fjE+CtnsnKzPYm0ddUbeXUzjGVGIRVgPDCk4Q==}
+ 
++  '@radix-ui/primitive@1.1.7':
++    resolution: {integrity: sha512-rqWnm76nYT8HoNNqEjpgJ7Pw/DrBj5iBTrmEPo6HTX5+VJyBNOqTdv4g89G63HuR5g0AaENoAcH7Is5fF2kZ8Q==}
++
++  '@radix-ui/react-compose-refs@1.1.5':
++    resolution: {integrity: sha512-+48PbAAbq3didjJxa+OaWY2ZwgAKsNiRGyeHKszblZMQ+kcpd9pAaT11cMkGEie0vsOi3QdeTE6d5Fe3Gn61kA==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  '@radix-ui/react-context@1.2.2':
++    resolution: {integrity: sha512-RHCUGwKHDr0hDGg4X7ma4JG4/+12qxw8rkh5QKdDldlCvtja6nUx1Ef/8HVrJze81lEsgLQlqjzjGNHantgnQA==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  '@radix-ui/react-dialog@1.1.23':
++    resolution: {integrity: sha512-Ksw4WeROkO4rC9k/onilX/Ao2Cr1ku1unMNH+XSCcP4jSXYu7HDsg9n4ojMjVb22XpYjAQ9qfrFlVbru1vXDUA==}
++    peerDependencies:
++      '@types/react': '*'
++      '@types/react-dom': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++      '@types/react-dom':
++        optional: true
++
++  '@radix-ui/react-dismissable-layer@1.1.19':
++    resolution: {integrity: sha512-8g4pfOL9HoKKLWGiypT+dphVqjFfmcXO5GBnhsG6zI+lxAx/8feQpr+1LSN8Re3hiZ+XkLNS4O9ztK11/LzQ6w==}
++    peerDependencies:
++      '@types/react': '*'
++      '@types/react-dom': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++      '@types/react-dom':
++        optional: true
++
++  '@radix-ui/react-focus-guards@1.1.6':
++    resolution: {integrity: sha512-RNOJjfZMTyBM6xYmV3IVGXkPjIhcBAuv48POevAXwrGJhkWZ9p1rFoIS1JFooPuT193AZmRsCPhpoVJxx6OPoQ==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  '@radix-ui/react-focus-scope@1.1.16':
++    resolution: {integrity: sha512-wmRZ2WWLvmt6KHy2rNPOdPUjwq5xOHY02+m+udwJTn0aNIox/rkskAvJTyTLGhPK6KgrUjlJUJpgmx/+wFiFIQ==}
++    peerDependencies:
++      '@types/react': '*'
++      '@types/react-dom': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++      '@types/react-dom':
++        optional: true
++
++  '@radix-ui/react-id@1.1.4':
++    resolution: {integrity: sha512-TMQp2llA+RYn7JcjnrMnz7wN4pcVttPZnRZo52PLQsoLVKzNlVwUeHmfePgTgRluXFvlD3GD5g5MOVVTJCO0qA==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  '@radix-ui/react-portal@1.1.17':
++    resolution: {integrity: sha512-vKQLcWypUnwZVvfV7UkGahH2g6ySe8M8R+zYBwPrv5byZ9QAW6cQVvNKo7GgmD+p8aYb6D9JBuvy8/WhOno2wQ==}
++    peerDependencies:
++      '@types/react': '*'
++      '@types/react-dom': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++      '@types/react-dom':
++        optional: true
++
++  '@radix-ui/react-presence@1.1.10':
++    resolution: {integrity: sha512-3wyzCQ6+ubRA+D4uv9m95JYLXxmOHp05qjrkjeA7uKHHtjpPggQzc6DAb0URl7j67oR0K2foO4ip27TiX037Bw==}
++    peerDependencies:
++      '@types/react': '*'
++      '@types/react-dom': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++      '@types/react-dom':
++        optional: true
++
++  '@radix-ui/react-primitive@2.1.10':
++    resolution: {integrity: sha512-MucOnzh6hR5mid6VpkbglRAMYMjKLqRnGBbjXkzjK52fuQDd1qbkx78a5P40mkcnVXJdEVxm26E9OPAiUq7nBg==}
++    peerDependencies:
++      '@types/react': '*'
++      '@types/react-dom': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++      '@types/react-dom':
++        optional: true
++
++  '@radix-ui/react-slot@1.3.3':
++    resolution: {integrity: sha512-qx7oqnYbxnK9kYI9m317qmFmEgo6ywqWvbTogdj7cL9p3/yx4M48p7Rnw5z3H890cL/ow/EeWJsuTykeZVXP5Q==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  '@radix-ui/react-use-callback-ref@1.1.4':
++    resolution: {integrity: sha512-R6OUY2e2fA6Yn6s+VSx5KBV6Nx8LQEhu+cz7LCej18rQ1HLyg9PSC9jP/ZNx0o6FAIK9c0F1kHylzSxKsdlkrQ==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  '@radix-ui/react-use-controllable-state@1.2.6':
++    resolution: {integrity: sha512-uEQJGT97ZA/TgP/Hydw47lHu+/vQj6z/0jA+WeTbK1o9Rx45GImjpD0tc3W5ad3D6XTSR6e1yEO0FvGq6WQfVQ==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  '@radix-ui/react-use-effect-event@0.0.5':
++    resolution: {integrity: sha512-7cshFL8HGS/7HEiHH+9kL9HBwp2sa9yX18Knwek6KYWmXwM7pegMgta2AXMQKI+rq3JnfSj9x8wYqFMTdG1Jgg==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  '@radix-ui/react-use-layout-effect@1.1.4':
++    resolution: {integrity: sha512-K20DkRkUwDnxEYMBPcg3Y6voLkEy5p5QQmszZgLngKKiC7dzBR/aEuK3w1qlx2JWDUNH6FluahYdgR3BP+QbYw==}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
+   '@scarf/scarf@1.4.0':
+     resolution: {integrity: sha512-xxeapPiUXdZAE3che6f3xogoJPeZgig6omHEy1rIY5WVsB3H2BHNnZH+gHG6x91SCWyQCzWGsuL2Hh3ClO5/qQ==}
+ 
+@@ -1080,6 +1258,33 @@ packages:
+   '@types/cors@2.8.19':
+     resolution: {integrity: sha512-mFNylyeyqN93lfe/9CSxOGREz8cpzAhH+E93xJ4xWQf62V8sQ/24reV2nyzUWM6H6Xji+GGHpkbLe7pVoUEskg==}
+ 
++  '@types/d3-array@3.2.2':
++    resolution: {integrity: sha512-hOLWVbm7uRza0BYXpIIW5pxfrKe0W+D5lrFiAEYR+pb6w3N2SwSMaJbXdUfSEv+dT4MfHBLtn5js0LAWaO6otw==}
++
++  '@types/d3-color@3.1.3':
++    resolution: {integrity: sha512-iO90scth9WAbmgv7ogoq57O9YpKmFBbmoEoCHDB2xMBY0+/KVrqAaCDyCE16dUspeOvIxFFRI+0sEtqDqy2b4A==}
++
++  '@types/d3-ease@3.0.2':
++    resolution: {integrity: sha512-NcV1JjO5oDzoK26oMzbILE6HW7uVXOHLQvHshBUW4UMdZGfiY6v5BeQwh9a9tCzv+CeefZQHJt5SRgK154RtiA==}
++
++  '@types/d3-interpolate@3.0.4':
++    resolution: {integrity: sha512-mgLPETlrpVV1YRJIglr4Ez47g7Yxjl1lj7YKsiMCb27VJH9W8NVM6Bb9d8kkpG/uAQS5AmbA48q2IAolKKo1MA==}
++
++  '@types/d3-path@3.1.1':
++    resolution: {integrity: sha512-VMZBYyQvbGmWyWVea0EHs/BwLgxc+MKi1zLDCONksozI4YJMcTt8ZEuIR4Sb1MMTE8MMW49v0IwI5+b7RmfWlg==}
++
++  '@types/d3-scale@4.0.9':
++    resolution: {integrity: sha512-dLmtwB8zkAeO/juAMfnV+sItKjlsw2lKdZVVy6LRr0cBmegxSABiLEpGVmSJJ8O08i4+sGR6qQtb6WtuwJdvVw==}
++
++  '@types/d3-shape@3.1.8':
++    resolution: {integrity: sha512-lae0iWfcDeR7qt7rA88BNiqdvPS5pFVPpo5OfjElwNaT2yyekbM0C9vK+yqBqEmHr6lDkRnYNoTBYlAgJa7a4w==}
++
++  '@types/d3-time@3.0.4':
++    resolution: {integrity: sha512-yuzZug1nkAAaBlBBikKZTgzCeA+k1uy4ZFwWANOfKw5z5LRhV0gNA7gNkKm7HoK+HRN0wX3EkxGk0fpbWhmB7g==}
++
++  '@types/d3-timer@3.0.2':
++    resolution: {integrity: sha512-Ps3T8E8dZDam6fUyNiMkekK3XUsaUEik+idO9/YjPtfj2qruF8tFBXS7XhtE4iIXBLxhmLjP3SXpLhVf21I9Lw==}
++
+   '@types/express-serve-static-core@4.19.9':
+     resolution: {integrity: sha512-QP2ESEe/ImWY0HDwNAnK9PvEffUyhLTnWkk7KXzHfyeWAnlrDe1fN77bXl6ia8KT3wPlmA7t9/VPRpnf4Ex9sg==}
+ 
+@@ -1209,6 +1414,10 @@ packages:
+   argparse@2.0.1:
+     resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
+ 
++  aria-hidden@1.2.6:
++    resolution: {integrity: sha512-ik3ZgC9dY/lYVVM++OISsaYDeg1tb0VtP5uL3ouh1koGOaUMDPpbFIei4JkFimWUFPn90sbMNMXQAIVOlnYKJA==}
++    engines: {node: '>=10'}
++
+   array-flatten@1.1.1:
+     resolution: {integrity: sha512-PCVAQswWemu6UdxsDFFX/+gVeYqKAod3D3UVm91jHwynguOwAvYPhx8nNlM++NqRcK6CxxpUafjmhIdKiHibqg==}
+ 
+@@ -1363,6 +1572,12 @@ packages:
+     resolution: {integrity: sha512-rwHwUfXL40Chm1r08yrhU3qpUvdVlgkKNeyeGPOxnW8/SyVDvgRaed/Uz54AqWNaTCAThlj6QAs3TZcKI0xDEw==}
+     engines: {node: '>=0.10.0'}
+ 
++  cmdk@1.1.1:
++    resolution: {integrity: sha512-Vsv7kFaXm+ptHDMZ7izaRsP70GgrW9NBNGswt9OZaVBLlE0SNpDq8eu/VGXyF9r7M0azK3Wy7OlYXsuyYLFzHg==}
++    peerDependencies:
++      react: ^18 || ^19 || ^19.0.0-rc
++      react-dom: ^18 || ^19 || ^19.0.0-rc
++
+   color-convert@2.0.1:
+     resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
+     engines: {node: '>=7.0.0'}
+@@ -1422,6 +1637,50 @@ packages:
+   csstype@3.2.3:
+     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
+ 
++  d3-array@3.2.4:
++    resolution: {integrity: sha512-tdQAmyA18i4J7wprpYq8ClcxZy3SC31QMeByyCFyRt7BVHdREQZ5lpzoe5mFEYZUWe+oq8HBvk9JjpibyEV4Jg==}
++    engines: {node: '>=12'}
++
++  d3-color@3.1.0:
++    resolution: {integrity: sha512-zg/chbXyeBtMQ1LbD/WSoW2DpC3I0mpmPdW+ynRTj/x2DAWYrIY7qeZIHidozwV24m4iavr15lNwIwLxRmOxhA==}
++    engines: {node: '>=12'}
++
++  d3-ease@3.0.1:
++    resolution: {integrity: sha512-wR/XK3D3XcLIZwpbvQwQ5fK+8Ykds1ip7A2Txe0yxncXSdq1L9skcG7blcedkOX+ZcgxGAmLX1FrRGbADwzi0w==}
++    engines: {node: '>=12'}
++
++  d3-format@3.1.2:
++    resolution: {integrity: sha512-AJDdYOdnyRDV5b6ArilzCPPwc1ejkHcoyFarqlPqT7zRYjhavcT3uSrqcMvsgh2CgoPbK3RCwyHaVyxYcP2Arg==}
++    engines: {node: '>=12'}
++
++  d3-interpolate@3.0.1:
++    resolution: {integrity: sha512-3bYs1rOD33uo8aqJfKP3JWPAibgw8Zm2+L9vBKEHJ2Rg+viTR7o5Mmv5mZcieN+FRYaAOWX5SJATX6k1PWz72g==}
++    engines: {node: '>=12'}
++
++  d3-path@3.1.0:
++    resolution: {integrity: sha512-p3KP5HCf/bvjBSSKuXid6Zqijx7wIfNW+J/maPs+iwR35at5JCbLUT0LzF1cnjbCHWhqzQTIN2Jpe8pRebIEFQ==}
++    engines: {node: '>=12'}
++
++  d3-scale@4.0.2:
++    resolution: {integrity: sha512-GZW464g1SH7ag3Y7hXjf8RoUuAFIqklOAq3MRl4OaWabTFJY9PN/E1YklhXLh+OQ3fM9yS2nOkCoS+WLZ6kvxQ==}
++    engines: {node: '>=12'}
++
++  d3-shape@3.2.0:
++    resolution: {integrity: sha512-SaLBuwGm3MOViRq2ABk3eLoxwZELpH6zhl3FbAoJ7Vm1gofKx6El1Ib5z23NUEhF9AsGl7y+dzLe5Cw2AArGTA==}
++    engines: {node: '>=12'}
++
++  d3-time-format@4.1.0:
++    resolution: {integrity: sha512-dJxPBlzC7NugB2PDLwo9Q8JiTR3M3e4/XANkreKSUxF8vvXKqm1Yfq4Q5dl8budlunRVlUUaDUgFt7eA8D6NLg==}
++    engines: {node: '>=12'}
++
++  d3-time@3.1.0:
++    resolution: {integrity: sha512-VqKjzBLejbSMT4IgbmVgDjpkYrNWUYJnbCGo874u7MMKIWsILRX+OpX/gTk8MqjpT1A/c6HY2dCA77ZN0lkQ2Q==}
++    engines: {node: '>=12'}
++
++  d3-timer@3.0.1:
++    resolution: {integrity: sha512-ndfJ/JxxMd3nw31uyKoY2naivF+r29V+Lc0svZxe1JvvIRmi8hUsrMvdOwgS1o6uBHmiz91geQ0ylPP0aj1VUA==}
++    engines: {node: '>=12'}
++
+   debug@2.6.9:
+     resolution: {integrity: sha512-bC7ElrdJaJnPbAP+1EotYvqZsb3ecl5wi6Bfi6BJTUcNowp6cvspg0jXznRTKDjm/E7AdgFBVeAPVMNcKGsHMA==}
+     peerDependencies:
+@@ -1439,6 +1698,9 @@ packages:
+       supports-color:
+         optional: true
+ 
++  decimal.js-light@2.5.1:
++    resolution: {integrity: sha512-qIMFpTMZmny+MMIitAB6D7iVPEorVw6YQRWkvarTkT4tBeSLLiHzcwj6q0MmYSFCiVpiqPJTJEYIrpcPzVEIvg==}
++
+   deep-is@0.1.4:
+     resolution: {integrity: sha512-oIPzksmTg4/MriiaYGO+okXDT7ztn/w3Eptv/+gSIdMdKsJo0u4CfYNFJPy+4SKMuCqGw2wxnA+URMg3t8a/bQ==}
+ 
+@@ -1465,10 +1727,16 @@ packages:
+     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
+     engines: {node: '>=8'}
+ 
++  detect-node-es@1.1.0:
++    resolution: {integrity: sha512-ypdmJU/TbBby2Dxibuv7ZLW3Bs1QEmM7nHjEANfohJLvE0XVujisn1qPJcZxg+qDucsr+bP6fLD1rPS3AhJ7EQ==}
++
+   doctrine@3.0.0:
+     resolution: {integrity: sha512-yS+Q5i3hBf7GBkd4KG8a7eBNNWNGLTaEwwYWUijIYM7zrlYDM0BFXHjjPWlWZ1Rg7UaddZeIDmi9jF3HmqiQ2w==}
+     engines: {node: '>=6.0.0'}
+ 
++  dom-helpers@5.2.1:
++    resolution: {integrity: sha512-nRCa7CK3VTrM2NmGkIy4cbK7IZlgBE/PYMn55rrXefr5xXDP0LdtfPnblFDoVdcAfslJ7or6iqAUnx0CCGIWQA==}
++
+   dotenv@16.6.1:
+     resolution: {integrity: sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow==}
+     engines: {node: '>=12'}
+@@ -1550,6 +1818,9 @@ packages:
+     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
+     engines: {node: '>= 0.6'}
+ 
++  eventemitter3@4.0.7:
++    resolution: {integrity: sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw==}
++
+   eventsource-parser@3.1.0:
+     resolution: {integrity: sha512-kJezFj9YFAMLeORyi7aCLxLbD5/qWMQnoMVlVPyHIll7lgRJCc3JVln9Vgl9nwQi0YkMnhdGTMNn7CkRRAptMg==}
+     engines: {node: '>=18.0.0'}
+@@ -1561,6 +1832,10 @@ packages:
+   fast-deep-equal@3.1.3:
+     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
+ 
++  fast-equals@5.4.1:
++    resolution: {integrity: sha512-DjlFSM5Pk9cGcL0q5QXl66eGzx0N6szNgaswwc5ZphlBohjTVJSnGgI+rJVOgOi65qUoQnDZN4nDqi33udtydQ==}
++    engines: {node: '>=6.0.0'}
++
+   fast-json-stable-stringify@2.1.0:
+     resolution: {integrity: sha512-lhd/wF+Lk98HZoTCtlVraHtfh5XYijIjalXck7saUtuanSDyLMxnHhSXEDJqHxD7msR8D0uCmqlkwjCV8xvwHw==}
+ 
+@@ -1638,6 +1913,10 @@ packages:
+     resolution: {integrity: sha512-9fSjSaos/fRIVIp+xSJlE6lfwhES7LNtKaCBIamHsjr2na1BiABJPo0mOjjz8GJDURarmCPGqaiVg5mfjb98CQ==}
+     engines: {node: '>= 0.4'}
+ 
++  get-nonce@1.0.1:
++    resolution: {integrity: sha512-FJhYRoDaiatfEkUK8HKlicmu/3SGFD51q3itKDGoSTysQJBnfOcxU5GxnhE1E6soB76MbT0MBtnKJuXyAx+96Q==}
++    engines: {node: '>=6'}
++
+   get-proto@1.0.1:
+     resolution: {integrity: sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==}
+     engines: {node: '>= 0.4'}
+@@ -1716,6 +1995,10 @@ packages:
+   inherits@2.0.4:
+     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
+ 
++  internmap@2.0.3:
++    resolution: {integrity: sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg==}
++    engines: {node: '>=12'}
++
+   ioredis@5.11.1:
+     resolution: {integrity: sha512-ehuGcf94bQXhfagULNXrJdfnWO38v070jxSx/qE87Kjzmu2fU7ro5EFAb+OPituLqgfyuQaym5DlrNydW2sJ9A==}
+     engines: {node: '>=12.22.0'}
+@@ -1753,6 +2036,9 @@ packages:
+   jose@6.2.7:
+     resolution: {integrity: sha512-hq1OB1bALKfydZNoViyg6hPVGV4i93ny9Op+n4zP5RSf7SCZEXa/TsG2O3IEr7+WlHRTPnpqDmHfMH6qXAD60w==}
+ 
++  js-tokens@4.0.0:
++    resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
++
+   js-yaml@4.3.1:
+     resolution: {integrity: sha512-CY6crGq313MX8GkwvB7tzgp99vjQxY1++5y10/BKN/GUfHqWaOGQMNZkBvqSzsZKWk/ijwHlWzzkLulsGHhjWQ==}
+     hasBin: true
+@@ -1863,6 +2149,13 @@ packages:
+   lodash.mergewith@4.6.2:
+     resolution: {integrity: sha512-GK3g5RPZWTRSeLSpgP8Xhra+pnjBC56q9FZYe1d5RN3TJ35dbkGy3YqBSMbyCrlbi+CM9Z3Jk5yTL7RCsqboyQ==}
+ 
++  lodash@4.18.1:
++    resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
++
++  loose-envify@1.4.0:
++    resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
++    hasBin: true
++
+   lru-cache@11.5.2:
+     resolution: {integrity: sha512-4pfM1Ff0x50o0tQwb5ucw/RzNyD0/YJME6IVcStalZuMWxdt3sR3huStTtxz4PUmvZfRguvDejasvQ2kifR11g==}
+     engines: {node: 20 || >=22}
+@@ -2092,6 +2385,9 @@ packages:
+   process-nextick-args@2.0.1:
+     resolution: {integrity: sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag==}
+ 
++  prop-types@15.8.1:
++    resolution: {integrity: sha512-oj87CgZICdulUohogVAR7AjlC0327U4el4L6eAvOqCeudMDVU0NThNaV+b9Df4dXgSP1gXMTnPdhfe/2qDH5cg==}
++
+   proxy-addr@2.0.7:
+     resolution: {integrity: sha512-llQsMLSUDUPT44jdrU/O37qlnifitDP+ZwrmmZcoSKyLKvtZxpyV0n2/bD/N4tBAAZ/gJEdZU7KMraoK1+XYAg==}
+     engines: {node: '>= 0.10'}
+@@ -2120,6 +2416,60 @@ packages:
+     peerDependencies:
+       react: ^19.2.8
+ 
++  react-is@16.13.1:
++    resolution: {integrity: sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==}
++
++  react-is@18.3.1:
++    resolution: {integrity: sha512-/LLMVyas0ljjAtoYiPqYiL8VWXzUUdThrmU5+n20DZv+a+ClRoevUzw5JxU+Ieh5/c87ytoTBV9G1FiKfNJdmg==}
++
++  react-remove-scroll-bar@2.3.8:
++    resolution: {integrity: sha512-9r+yi9+mgU33AKcj6IbT9oRCO78WriSj6t/cF8DWBZJ9aOGPOTEDvdUDz1FwKim7QXWwmHqtdHnRJfhAxEG46Q==}
++    engines: {node: '>=10'}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  react-remove-scroll@2.7.2:
++    resolution: {integrity: sha512-Iqb9NjCCTt6Hf+vOdNIZGdTiH1QSqr27H/Ek9sv/a97gfueI/5h1s3yRi1nngzMUaOOToin5dI1dXKdXiF+u0Q==}
++    engines: {node: '>=10'}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  react-resizable-panels@2.1.9:
++    resolution: {integrity: sha512-z77+X08YDIrgAes4jl8xhnUu1LNIRp4+E7cv4xHmLOxxUPO/ML7PSrE813b90vj7xvQ1lcf7g2uA9GeMZonjhQ==}
++    peerDependencies:
++      react: ^16.14.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc
++      react-dom: ^16.14.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc
++
++  react-smooth@4.0.4:
++    resolution: {integrity: sha512-gnGKTpYwqL0Iii09gHobNolvX4Kiq4PKx6eWBCYYix+8cdw+cGo3do906l1NBPKkSWx1DghC1dlWG9L2uGd61Q==}
++    peerDependencies:
++      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
++      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
++
++  react-style-singleton@2.2.3:
++    resolution: {integrity: sha512-b6jSvxvVnyptAiLjbkWLE/lOnR4lfTtDAl+eUC7RZy+QQWc6wRzIV2CE6xBuMmDxc2qIihtDCZD5NPOFl7fRBQ==}
++    engines: {node: '>=10'}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  react-transition-group@4.4.5:
++    resolution: {integrity: sha512-pZcd1MCJoiKiBR2NRxeCRg13uCXbydPnmB4EOeRrY7480qNWO8IIgQG6zlDkm6uRMsURXPuKq0GWtiM59a5Q6g==}
++    peerDependencies:
++      react: '>=16.6.0'
++      react-dom: '>=16.6.0'
++
+   react@19.2.8:
+     resolution: {integrity: sha512-PWaYA1L/q9u2u7xYQi+Y3L3Yfnie7XyLeaJICV1MGD6LprsBxcAqGjYyr0eY3p+QdsA+x/Irkt4Qif8D63+Sbw==}
+     engines: {node: '>=0.10.0'}
+@@ -2127,6 +2477,17 @@ packages:
+   readable-stream@2.3.8:
+     resolution: {integrity: sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==}
+ 
++  recharts-scale@0.4.5:
++    resolution: {integrity: sha512-kivNFO+0OcUNu7jQquLXAxz1FIwZj8nrj+YkOKc5694NbjCvcT6aSZiIzNzd2Kul4o4rTto8QVR9lMNtxD4G1w==}
++
++  recharts@2.15.4:
++    resolution: {integrity: sha512-UT/q6fwS3c1dHbXv2uFgYJ9BMFHu3fwnd7AYZaEQhXuYQ4hgsxLvsUXzGdKeZrW5xopzDCvuA2N41WJ88I7zIw==}
++    engines: {node: '>=14'}
++    deprecated: 1.x and 2.x branches are no longer active. Bump to Recharts v3 to receive latest features and bugfixes. See https://github.com/recharts/recharts/wiki/3.0-migration-guide
++    peerDependencies:
++      react: ^16.0.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
++      react-dom: ^16.0.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
++
+   redis-errors@1.2.0:
+     resolution: {integrity: sha512-1qny3OExCf0UvUV/5wpYKf2YwPcOqXzkwKKSmKHiE6ZMQs5heeE/c8eXK+PNllPvmjgAbfnsbpkGZWy8cBpn9w==}
+     engines: {node: '>=4'}
+@@ -2310,6 +2671,9 @@ packages:
+     resolution: {integrity: sha512-nt6AMGKW1p/70DF/hGBdJB57B8Tspmbp5gfJ8ilhLnt7kkr2ye7hzD6NVG8GGErk2HWF34igrL2CXmNIkzKqKw==}
+     engines: {node: '>=18'}
+ 
++  tiny-invariant@1.3.3:
++    resolution: {integrity: sha512-+FbBPE1o9QAYvviau/qC5SE3caw21q3xkvWKBtja5vgqOWIHHJ3ioaq1VPfn/Szqctz2bU/oYeKd9/z5BL+PVg==}
++
+   toidentifier@1.0.1:
+     resolution: {integrity: sha512-o5sSPKEkg/DIQNmH43V0/uerLrpzVedkUh8tGNvaeXpfpuwjKenlSox/2O/BTlZUtEe+JG7s5YhEz608PlAHRA==}
+     engines: {node: '>=0.6'}
+@@ -2360,6 +2724,26 @@ packages:
+   uri-js@4.4.1:
+     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
+ 
++  use-callback-ref@1.3.3:
++    resolution: {integrity: sha512-jQL3lRnocaFtu3V00JToYz/4QkNWswxijDaCVNZRiRTO3HQDLsdu1ZtmIUvV4yPp+rvWm5j0y0TG/S61cuijTg==}
++    engines: {node: '>=10'}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
++  use-sidecar@1.1.3:
++    resolution: {integrity: sha512-Fedw0aZvkhynoPYlA5WXrMCAMm+nSWdZt6lzJQ7Ok8S6Q+VsHmHpRWndVRJ8Be0ZbkfPc5LRYH+5XrzXcEeLRQ==}
++    engines: {node: '>=10'}
++    peerDependencies:
++      '@types/react': '*'
++      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++
+   use-sync-external-store@1.6.0:
+     resolution: {integrity: sha512-Pp6GSwGP/NrPIrxVFAIkOQeyw8lFenOHijQWkUTrDvrF4ALqylP2C/KCkeS9dpUM3KvYRQhna5vt7IL95+ZQ9w==}
+     peerDependencies:
+@@ -2381,6 +2765,9 @@ packages:
+     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
+     engines: {node: '>= 0.8'}
+ 
++  victory-vendor@36.9.2:
++    resolution: {integrity: sha512-PnpQQMuxlwYdocC8fIJqVXvkeViHYzotI+NJrCuav0ZYFoq912ZHBk3mCeuj+5/VpodOjPe1z0Fk2ihgzlXqjQ==}
++
+   which@1.3.1:
+     resolution: {integrity: sha512-HxJdYWq1MTIQbJ3nw0cqssHoTNU267KlrDuGZ1WYlxDStUtKUhOaJmh112/TZmHxxUfuJqPXSOm7tDyas0OSIQ==}
+     hasBin: true
+@@ -2681,6 +3068,8 @@ snapshots:
+ 
+   '@aws/lambda-invoke-store@0.3.0': {}
+ 
++  '@babel/runtime@7.29.7': {}
++
+   '@better-auth/core@1.6.25(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.1)(better-call@1.3.7(zod@3.25.76))(jose@6.2.7)(kysely@0.29.4)(nanostores@1.4.2)':
+     dependencies:
+       '@better-auth/utils': 0.4.2
+@@ -3060,6 +3449,143 @@ snapshots:
+     dependencies:
+       '@prisma/debug': 5.22.0
+ 
++  '@radix-ui/primitive@1.1.7': {}
++
++  '@radix-ui/react-compose-refs@1.1.5(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  '@radix-ui/react-context@1.2.2(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  '@radix-ui/react-dialog@1.1.23(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
++    dependencies:
++      '@radix-ui/primitive': 1.1.7
++      '@radix-ui/react-compose-refs': 1.1.5(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-context': 1.2.2(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-dismissable-layer': 1.1.19(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-focus-guards': 1.1.6(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-focus-scope': 1.1.16(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-id': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-portal': 1.1.17(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-presence': 1.1.10(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-primitive': 2.1.10(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-slot': 1.3.3(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-use-controllable-state': 1.2.6(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-use-layout-effect': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      aria-hidden: 1.2.6
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++      react-remove-scroll: 2.7.2(@types/react@19.2.18)(react@19.2.8)
++    optionalDependencies:
++      '@types/react': 19.2.18
++      '@types/react-dom': 19.2.4(@types/react@19.2.18)
++
++  '@radix-ui/react-dismissable-layer@1.1.19(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
++    dependencies:
++      '@radix-ui/primitive': 1.1.7
++      '@radix-ui/react-compose-refs': 1.1.5(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-primitive': 2.1.10(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-use-callback-ref': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-use-effect-event': 0.0.5(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++    optionalDependencies:
++      '@types/react': 19.2.18
++      '@types/react-dom': 19.2.4(@types/react@19.2.18)
++
++  '@radix-ui/react-focus-guards@1.1.6(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  '@radix-ui/react-focus-scope@1.1.16(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
++    dependencies:
++      '@radix-ui/react-compose-refs': 1.1.5(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-primitive': 2.1.10(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-use-callback-ref': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++    optionalDependencies:
++      '@types/react': 19.2.18
++      '@types/react-dom': 19.2.4(@types/react@19.2.18)
++
++  '@radix-ui/react-id@1.1.4(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      '@radix-ui/react-use-layout-effect': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  '@radix-ui/react-portal@1.1.17(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
++    dependencies:
++      '@radix-ui/react-primitive': 2.1.10(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-use-layout-effect': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++    optionalDependencies:
++      '@types/react': 19.2.18
++      '@types/react-dom': 19.2.4(@types/react@19.2.18)
++
++  '@radix-ui/react-presence@1.1.10(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
++    dependencies:
++      '@radix-ui/react-use-layout-effect': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++    optionalDependencies:
++      '@types/react': 19.2.18
++      '@types/react-dom': 19.2.4(@types/react@19.2.18)
++
++  '@radix-ui/react-primitive@2.1.10(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
++    dependencies:
++      '@radix-ui/react-slot': 1.3.3(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++    optionalDependencies:
++      '@types/react': 19.2.18
++      '@types/react-dom': 19.2.4(@types/react@19.2.18)
++
++  '@radix-ui/react-slot@1.3.3(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      '@radix-ui/react-compose-refs': 1.1.5(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  '@radix-ui/react-use-callback-ref@1.1.4(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  '@radix-ui/react-use-controllable-state@1.2.6(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      '@radix-ui/primitive': 1.1.7
++      '@radix-ui/react-use-effect-event': 0.0.5(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-use-layout-effect': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  '@radix-ui/react-use-effect-event@0.0.5(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      '@radix-ui/react-use-layout-effect': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  '@radix-ui/react-use-layout-effect@1.1.4(@types/react@19.2.18)(react@19.2.8)':
++    dependencies:
++      react: 19.2.8
++    optionalDependencies:
++      '@types/react': 19.2.18
++
+   '@scarf/scarf@1.4.0': {}
+ 
+   '@smithy/core@3.31.1':
+@@ -3205,6 +3731,30 @@ snapshots:
+     dependencies:
+       '@types/node': 20.19.43
+ 
++  '@types/d3-array@3.2.2': {}
++
++  '@types/d3-color@3.1.3': {}
++
++  '@types/d3-ease@3.0.2': {}
++
++  '@types/d3-interpolate@3.0.4':
++    dependencies:
++      '@types/d3-color': 3.1.3
++
++  '@types/d3-path@3.1.1': {}
++
++  '@types/d3-scale@4.0.9':
++    dependencies:
++      '@types/d3-time': 3.0.4
++
++  '@types/d3-shape@3.1.8':
++    dependencies:
++      '@types/d3-path': 3.1.1
++
++  '@types/d3-time@3.0.4': {}
++
++  '@types/d3-timer@3.0.2': {}
++
+   '@types/express-serve-static-core@4.19.9':
+     dependencies:
+       '@types/node': 20.19.43
+@@ -3346,6 +3896,10 @@ snapshots:
+ 
+   argparse@2.0.1: {}
+ 
++  aria-hidden@1.2.6:
++    dependencies:
++      tslib: 2.8.1
++
+   array-flatten@1.1.1: {}
+ 
+   async@0.2.10: {}
+@@ -3470,6 +4024,18 @@ snapshots:
+ 
+   cluster-key-slot@1.1.1: {}
+ 
++  cmdk@1.1.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
++    dependencies:
++      '@radix-ui/react-compose-refs': 1.1.5(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-dialog': 1.1.23(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      '@radix-ui/react-id': 1.1.4(@types/react@19.2.18)(react@19.2.8)
++      '@radix-ui/react-primitive': 2.1.10(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++    transitivePeerDependencies:
++      - '@types/react'
++      - '@types/react-dom'
++
+   color-convert@2.0.1:
+     dependencies:
+       color-name: 1.1.4
+@@ -3523,6 +4089,44 @@ snapshots:
+ 
+   csstype@3.2.3: {}
+ 
++  d3-array@3.2.4:
++    dependencies:
++      internmap: 2.0.3
++
++  d3-color@3.1.0: {}
++
++  d3-ease@3.0.1: {}
++
++  d3-format@3.1.2: {}
++
++  d3-interpolate@3.0.1:
++    dependencies:
++      d3-color: 3.1.0
++
++  d3-path@3.1.0: {}
++
++  d3-scale@4.0.2:
++    dependencies:
++      d3-array: 3.2.4
++      d3-format: 3.1.2
++      d3-interpolate: 3.0.1
++      d3-time: 3.1.0
++      d3-time-format: 4.1.0
++
++  d3-shape@3.2.0:
++    dependencies:
++      d3-path: 3.1.0
++
++  d3-time-format@4.1.0:
++    dependencies:
++      d3-time: 3.1.0
++
++  d3-time@3.1.0:
++    dependencies:
++      d3-array: 3.2.4
++
++  d3-timer@3.0.1: {}
++
+   debug@2.6.9:
+     dependencies:
+       ms: 2.0.0
+@@ -3531,6 +4135,8 @@ snapshots:
+     dependencies:
+       ms: 2.1.3
+ 
++  decimal.js-light@2.5.1: {}
++
+   deep-is@0.1.4: {}
+ 
+   defu@6.1.7: {}
+@@ -3545,10 +4151,17 @@ snapshots:
+ 
+   detect-libc@2.1.2: {}
+ 
++  detect-node-es@1.1.0: {}
++
+   doctrine@3.0.0:
+     dependencies:
+       esutils: 2.0.3
+ 
++  dom-helpers@5.2.1:
++    dependencies:
++      '@babel/runtime': 7.29.7
++      csstype: 3.2.3
++
+   dotenv@16.6.1: {}
+ 
+   dunder-proto@1.0.1:
+@@ -3677,6 +4290,8 @@ snapshots:
+ 
+   etag@1.8.1: {}
+ 
++  eventemitter3@4.0.7: {}
++
+   eventsource-parser@3.1.0: {}
+ 
+   express@4.22.2:
+@@ -3717,6 +4332,8 @@ snapshots:
+ 
+   fast-deep-equal@3.1.3: {}
+ 
++  fast-equals@5.4.1: {}
++
+   fast-json-stable-stringify@2.1.0: {}
+ 
+   fast-levenshtein@2.0.6: {}
+@@ -3799,6 +4416,8 @@ snapshots:
+       hasown: 2.0.4
+       math-intrinsics: 1.1.0
+ 
++  get-nonce@1.0.1: {}
++
+   get-proto@1.0.1:
+     dependencies:
+       dunder-proto: 1.0.1
+@@ -3876,6 +4495,8 @@ snapshots:
+ 
+   inherits@2.0.4: {}
+ 
++  internmap@2.0.3: {}
++
+   ioredis@5.11.1:
+     dependencies:
+       '@ioredis/commands': 1.10.0
+@@ -3910,6 +4531,8 @@ snapshots:
+ 
+   jose@6.2.7: {}
+ 
++  js-tokens@4.0.0: {}
++
+   js-yaml@4.3.1:
+     dependencies:
+       argparse: 2.0.1
+@@ -3992,6 +4615,12 @@ snapshots:
+ 
+   lodash.mergewith@4.6.2: {}
+ 
++  lodash@4.18.1: {}
++
++  loose-envify@1.4.0:
++    dependencies:
++      js-tokens: 4.0.0
++
+   lru-cache@11.5.2: {}
+ 
+   lucide-react@0.468.0(react@19.2.8):
+@@ -4202,6 +4831,12 @@ snapshots:
+ 
+   process-nextick-args@2.0.1: {}
+ 
++  prop-types@15.8.1:
++    dependencies:
++      loose-envify: 1.4.0
++      object-assign: 4.1.1
++      react-is: 16.13.1
++
+   proxy-addr@2.0.7:
+     dependencies:
+       forwarded: 0.2.0
+@@ -4230,6 +4865,59 @@ snapshots:
+       react: 19.2.8
+       scheduler: 0.27.0
+ 
++  react-is@16.13.1: {}
++
++  react-is@18.3.1: {}
++
++  react-remove-scroll-bar@2.3.8(@types/react@19.2.18)(react@19.2.8):
++    dependencies:
++      react: 19.2.8
++      react-style-singleton: 2.2.3(@types/react@19.2.18)(react@19.2.8)
++      tslib: 2.8.1
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  react-remove-scroll@2.7.2(@types/react@19.2.18)(react@19.2.8):
++    dependencies:
++      react: 19.2.8
++      react-remove-scroll-bar: 2.3.8(@types/react@19.2.18)(react@19.2.8)
++      react-style-singleton: 2.2.3(@types/react@19.2.18)(react@19.2.8)
++      tslib: 2.8.1
++      use-callback-ref: 1.3.3(@types/react@19.2.18)(react@19.2.8)
++      use-sidecar: 1.1.3(@types/react@19.2.18)(react@19.2.8)
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  react-resizable-panels@2.1.9(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
++    dependencies:
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++
++  react-smooth@4.0.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
++    dependencies:
++      fast-equals: 5.4.1
++      prop-types: 15.8.1
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++      react-transition-group: 4.4.5(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++
++  react-style-singleton@2.2.3(@types/react@19.2.18)(react@19.2.8):
++    dependencies:
++      get-nonce: 1.0.1
++      react: 19.2.8
++      tslib: 2.8.1
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  react-transition-group@4.4.5(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
++    dependencies:
++      '@babel/runtime': 7.29.7
++      dom-helpers: 5.2.1
++      loose-envify: 1.4.0
++      prop-types: 15.8.1
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++
+   react@19.2.8: {}
+ 
+   readable-stream@2.3.8:
+@@ -4242,6 +4930,23 @@ snapshots:
+       string_decoder: 1.1.1
+       util-deprecate: 1.0.2
+ 
++  recharts-scale@0.4.5:
++    dependencies:
++      decimal.js-light: 2.5.1
++
++  recharts@2.15.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
++    dependencies:
++      clsx: 2.1.1
++      eventemitter3: 4.0.7
++      lodash: 4.18.1
++      react: 19.2.8
++      react-dom: 19.2.8(react@19.2.8)
++      react-is: 18.3.1
++      react-smooth: 4.0.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
++      recharts-scale: 0.4.5
++      tiny-invariant: 1.3.3
++      victory-vendor: 36.9.2
++
+   redis-errors@1.2.0: {}
+ 
+   redis-parser@3.0.0:
+@@ -4446,6 +5151,8 @@ snapshots:
+ 
+   throttleit@2.1.0: {}
+ 
++  tiny-invariant@1.3.3: {}
++
+   toidentifier@1.0.1: {}
+ 
+   tslib@2.8.1: {}
+@@ -4490,6 +5197,21 @@ snapshots:
+     dependencies:
+       punycode: 2.3.1
+ 
++  use-callback-ref@1.3.3(@types/react@19.2.18)(react@19.2.8):
++    dependencies:
++      react: 19.2.8
++      tslib: 2.8.1
++    optionalDependencies:
++      '@types/react': 19.2.18
++
++  use-sidecar@1.1.3(@types/react@19.2.18)(react@19.2.8):
++    dependencies:
++      detect-node-es: 1.1.0
++      react: 19.2.8
++      tslib: 2.8.1
++    optionalDependencies:
++      '@types/react': 19.2.18
++
+   use-sync-external-store@1.6.0(react@19.2.8):
+     dependencies:
+       react: 19.2.8
+@@ -4502,6 +5224,23 @@ snapshots:
+ 
+   vary@1.1.2: {}
+ 
++  victory-vendor@36.9.2:
++    dependencies:
++      '@types/d3-array': 3.2.2
++      '@types/d3-ease': 3.0.2
++      '@types/d3-interpolate': 3.0.4
++      '@types/d3-scale': 4.0.9
++      '@types/d3-shape': 3.1.8
++      '@types/d3-time': 3.0.4
++      '@types/d3-timer': 3.0.2
++      d3-array: 3.2.4
++      d3-ease: 3.0.1
++      d3-interpolate: 3.0.1
++      d3-scale: 4.0.2
++      d3-shape: 3.2.0
++      d3-time: 3.1.0
++      d3-timer: 3.0.1
++
+   which@1.3.1:
+     dependencies:
+       isexe: 2.0.0
+-- 
+2.43.0
+

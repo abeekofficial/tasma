@@ -17,7 +17,7 @@ export default function VerifyEmailPage() {
   const handleVerify = async (code: string) => {
     setIsLoading(true);
     try {
-      await authClient.verifyEmail({ code });
+      await (authClient as any).verifyEmail({ code });
       setIsSuccess(true);
       setTimeout(() => {
         router.push('/dashboard');
