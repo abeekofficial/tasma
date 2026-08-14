@@ -424,14 +424,25 @@ export default function CreateShortWizard() {
       case 6: // Generate
         if (videoUrl) {
           return (
-            <div className="text-center py-12 space-y-6">
-              <div className="w-20 h-20 bg-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
-                <CheckCircle2 className="w-10 h-10 text-emerald-500" />
+            <div className="text-center py-8 space-y-6">
+              <div className="w-16 h-16 bg-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                <CheckCircle2 className="w-8 h-8 text-emerald-500" />
               </div>
               <h2 className="text-2xl font-bold text-zinc-100">Your Short is Ready!</h2>
-              <p className="text-zinc-400">High quality MP4 generated successfully.</p>
               
-              <div className="flex justify-center gap-4 mt-8">
+              <div className="max-w-xs mx-auto rounded-xl overflow-hidden border border-zinc-800 shadow-2xl bg-black">
+                <video 
+                  src={videoUrl} 
+                  controls 
+                  className="w-full aspect-[9/16] object-cover"
+                  autoPlay
+                  loop
+                >
+                  Your browser does not support the video tag.
+                </video>
+              </div>
+
+              <div className="flex justify-center gap-4 mt-6">
                 <Button 
                   onClick={() => window.open(videoUrl, "_blank")}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
@@ -440,7 +451,7 @@ export default function CreateShortWizard() {
                   Download MP4
                 </Button>
                 <Button variant="outline" onClick={() => router.push("/dashboard")}>
-                  Return to Dashboard
+                  Dashboard
                 </Button>
               </div>
             </div>
@@ -567,8 +578,9 @@ export default function CreateShortWizard() {
               onClick={handleNext}
               disabled={
                 (currentStep === 0 && !selectedTemplate) ||
-                (currentStep === 1 && (!input || !script)) ||
-                (isGeneratingScript)
+                (currentStep === 1 && (!input || !script || isGeneratingScript)) ||
+                (currentStep === 3 && (!voiceUrl || isGeneratingVoice)) ||
+                (isGeneratingScript || isGeneratingVoice || isGeneratingVideo)
               }
               className="bg-zinc-100 text-zinc-900 hover:bg-white"
             >

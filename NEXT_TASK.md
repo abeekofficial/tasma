@@ -1,17 +1,15 @@
 ## Next Task
 
-**PROJECT COMPLETE: MVP-3 Render Orchestration & Output finished.**
+**PROJECT COMPLETE: MVP-4 Validation & Polish finished.**
 
 ### Resume Point
-MVP-3 (Render Orchestration & Output) is 100% complete. We successfully connected the Render Queue to the Worker Orchestrator. We implemented the RenderExecutionService to execute FFmpeg jobs and properly mapped the worker events to the frontend via WebSocket.
+MVP-4 (Validation, Testing & Final Polish) is 100% complete. We successfully polished the end-to-end flow, ensured all loading states disable multiple submissions, validated error handling, and added a built-in video preview to the final completion screen. The `Create Short` wizard is fully operational from end to end.
 
-### MVP-3 — Render Orchestration & Output (Completed)
-- ✅ Finalized the Render Queue WebSocket connection in the Create Short wizard to listen for live progress events.
-- ✅ Displayed the final downloadable MP4 URL upon job completion.
-- ✅ Ensured all worker orchestration processes properly pick up the API-submitted render job.
+### Next Milestone
+- **Deployment & Production Launch**: Deploy the completed MVP to a staging or production environment. Set up external services (ElevenLabs API keys, actual OpenAI/Gemini models in production).
 
 ### Last Completed File
-`apps/api/src/modules/render-queue/render-execution.service.ts`
+`apps/web/src/app/(dashboard)/create/page.tsx`
 
 ### Do Not Regenerate
 Everything from earlier phases, including enterprise modules.
