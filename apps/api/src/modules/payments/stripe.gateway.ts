@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import env from '@/config/env';
+import { env } from '@/config/env';
 import { IPaymentGateway, CheckoutSession, WebhookEvent, Invoice, PaymentProvider } from './payments.types';
 import { AppError, ERROR_CODES } from '@/shared/errors/app-error';
 
