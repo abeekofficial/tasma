@@ -50,7 +50,17 @@ export function UploadZone({
     Array.from(files).forEach((file) => {
       const id = Math.random().toString(36).substring(7);
       
-      if (file.size > maxSize) {
+      const isDuplicate = uploads.some(u => u.file.name === file.name && u.file.size === file.size);
+      
+      if (isDuplicate) {
+        newUploads.push({
+          id,
+          file,
+          progress: 0,
+          status: 'error',
+          error: 'Duplicate file'
+        });
+      } else if (file.size > maxSize) {
         newUploads.push({
           id,
           file,

@@ -84,6 +84,85 @@ export default function CreateShortWizard() {
   const [isGeneratingVideo, setIsGeneratingVideo] = useState(false);
   const [renderProgress, setRenderProgress] = useState(0);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+
+  // Restore Render State on Mount
+  React.useEffect(() => {
+    const checkActiveJobs = async () => {
+      try {
+        const res = await api.get('/render-queue/jobs?limit=1');
+        if (res.data?.success && res.data.data?.data?.length > 0) {
+          const latestJob = res.data.data.data[0];
+          if (['QUEUED', 'PROCESSING', 'ASSIGNED'].includes(latestJob.status)) {
+            setCurrentStep(4);
+            setIsGeneratingVideo(true);
+            setRenderProgress(latestJob.progress || 10);
+            setActiveJobId(latestJob.id);
+            connectWebSocket(latestJob.id);
+          } else if (latestJob.status === 'COMPLETED') {
+            setCurrentStep(4);
+            setRenderProgress(100);
+            setIsGeneratingVideo(false);
+            setVideoUrl(`/renders/${latestJob.id}.mp4`);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to recover active jobs", err);
+      }
+    };
+    checkActiveJobs();
+  }, []);
+
+  const connectWebSocket = (jobId: string) => {
+    const wsUrl = process.env.NEXT_PUBLIC_API_URL?.replace('http', 'ws') || 'ws://localhost:3000';
+    const ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({
+        type: 'SUBSCRIBE',
+        payload: { channel: `job:${jobId}` }
+      }));
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'WORKER_EVENT') {
+          const payload = data.payload;
+          if (payload.type === 'JOB_PROGRESS') {
+            const progress = payload.data?.progress || 0;
+            setRenderProgress(Math.floor(70 + (progress * 0.29)));
+          } else if (payload.type === 'JOB_COMPLETED') {
+            const url = payload.data?.url || "https://example.com/rendered-video.mp4";
+            const finalUrl = url.startsWith('http') ? url : `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}${url}`;
+            setVideoUrl(finalUrl);
+            setIsGeneratingVideo(false);
+            setRenderProgress(100);
+            ws.close();
+            toast.success("Video generated successfully!");
+          } else if (payload.type === 'WORKER_FAILED' || payload.type === 'JOB_FAILED') {
+            ws.close();
+            setIsGeneratingVideo(false);
+            toast.error(payload.data?.reason || payload.data?.errorMessage || "Render failed during execution");
+          }
+        }
+      } catch (e) {
+        console.error('WS parsing error', e);
+      }
+    };
+
+    ws.onerror = (err) => {
+      console.error("WS error:", err);
+      toast.error("Live connection lost. Please refresh to check status.");
+    };
+
+    ws.onclose = () => {
+      // If we are still generating and socket closes unexpectedly
+      if (isGeneratingVideo) {
+        console.log("WebSocket disconnected.");
+      }
+    };
+  };
 
   const handleNext = () => {
     if (currentStep < STEPS.length - 1) setCurrentStep((prev) => prev + 1);
@@ -115,7 +194,8 @@ export default function CreateShortWizard() {
         toast.success("Script generated!");
       }
     } catch (err: any) {
-      toast.error(err.message || "Failed to generate script");
+      const msg = err.response?.data?.error?.message || err.message || "Failed to generate script";
+      toast.error(msg);
     } finally {
       setIsGeneratingScript(false);
     }
@@ -146,13 +226,15 @@ export default function CreateShortWizard() {
       setVoiceUrl(url);
       toast.success("Voiceover generated!");
     } catch (err: any) {
-      toast.error(err.message || "Voice generation failed");
+      const msg = err.message || "Voice generation failed";
+      toast.error(msg);
     } finally {
       setIsGeneratingVoice(false);
     }
   };
 
   const generateVideo = async () => {
+    if (isGeneratingVideo) return; // Prevent duplicate submissions
     setIsGeneratingVideo(true);
     setRenderProgress(10);
     
@@ -191,67 +273,19 @@ export default function CreateShortWizard() {
       setRenderProgress(70);
 
       const jobId = renderRes.data.data.id;
+      setActiveJobId(jobId);
 
       // 4. Connect to WS to get real progress
-      await new Promise<void>((resolve, reject) => {
-        const wsUrl = process.env.NEXT_PUBLIC_API_URL?.replace('http', 'ws') || 'ws://localhost:3000';
-        const ws = new WebSocket(wsUrl);
+      connectWebSocket(jobId);
 
-        ws.onopen = () => {
-          // Wait for AUTHENTICATED? The backend sends AUTHENTICATED immediately, we can subscribe immediately too.
-          ws.send(JSON.stringify({
-            type: 'SUBSCRIBE',
-            payload: { channel: `job:${jobId}` }
-          }));
-        };
-
-        ws.onmessage = (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            if (data.type === 'WORKER_EVENT') {
-              const payload = data.payload;
-              if (payload.type === 'JOB_PROGRESS') {
-                const progress = payload.data?.progress || 0;
-                // scale 0-100 to 70-99 for UI visual
-                setRenderProgress(Math.floor(70 + (progress * 0.29)));
-              } else if (payload.type === 'JOB_COMPLETED') {
-                const url = payload.data?.url || "https://example.com/rendered-video.mp4";
-                const finalUrl = url.startsWith('http') ? url : `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}${url}`;
-                setVideoUrl(finalUrl);
-                ws.close();
-                resolve();
-              } else if (payload.type === 'WORKER_FAILED' || payload.type === 'JOB_FAILED') {
-                ws.close();
-                reject(new Error(payload.data?.reason || payload.data?.errorMessage || "Render failed during execution"));
-              }
-            }
-          } catch (e) {
-            console.error('WS parsing error', e);
-          }
-        };
-
-        ws.onerror = (err) => {
-          console.error("WS error:", err);
-          // Don't reject immediately on WS error, let it timeout or fail gracefully?
-          // For MVP, we will reject.
-          ws.close();
-          reject(new Error("WebSocket connection error."));
-        };
-        
-        // Safety timeout
-        setTimeout(() => {
-          if (ws.readyState === WebSocket.OPEN) ws.close();
-          reject(new Error("Render job timed out."));
-        }, 120000);
-      });
-
-      setRenderProgress(100);
-      toast.success("Video queued and generated successfully!");
     } catch (err: any) {
-      toast.error(err.message || "Render failed");
-    } finally {
+      const msg = err.response?.data?.error?.message || err.message || "Render failed";
+      toast.error(msg);
       setIsGeneratingVideo(false);
     }
+    // Note: We do NOT set isGeneratingVideo(false) here on success,
+    // because the WebSocket is still tracking progress.
+    // connectWebSocket will handle resetting it upon COMPLETED or FAILED.
   };
 
   const renderStepContent = () => {
