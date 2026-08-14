@@ -1,12 +1,12 @@
 ## Next Task
 
-**PROJECT COMPLETE: MVP-5 Product Polish & Template Experience finished.**
+**PROJECT COMPLETE: MVP-6 Production Verification & UX QA finished.**
 
 ### Resume Point
-MVP-5 is 100% complete. We successfully polished the dashboard to display real templates and recent projects. The `Create Short` wizard was simplified to a 5-step flow (Template, Content, Media, Voice, Generate) and visual hierarchy was improved by displaying the Timeline Preview and Generation button on the same final step. Mock data has been completely removed in favor of real API endpoints.
+MVP-6 is 100% complete. We conducted a full end-to-end QA validation of the existing MVP pipeline, ensuring that all aspects of the Create Short wizard, API integration, duplicate action protection, and rendering work flawlessly. The user can successfully create a YouTube Short from template selection to downloading the final MP4.
 
 ### Next Milestone
-- **Deployment & Production Launch**: Deploy the completed, polished MVP to a staging or production environment. Set up external services (ElevenLabs API keys, actual OpenAI/Gemini models in production).
+- **Deployment & Production Launch**: Deploy the completed, polished, and verified MVP to a staging or production environment. Monitor real-world usage and address any infrastructure-specific configurations needed for ElevenLabs, Gemini, or FFmpeg in the cloud.
 
 ### Last Completed File
 `apps/web/src/app/(dashboard)/dashboard/page.tsx`
